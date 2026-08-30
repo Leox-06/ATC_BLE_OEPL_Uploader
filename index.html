@@ -17,7 +17,6 @@
             --success: #10b981;
         }
 
-        /* Box-sizing globale per prevenire overflow */
         *, *::before, *::after { box-sizing: border-box; }
 
         body {
@@ -25,7 +24,7 @@
             background-color: var(--bg-color);
             color: var(--text-main);
             margin: 0;
-            padding: 20px 10px; /* Padding ridotto per mobile */
+            padding: 20px 10px;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -103,7 +102,7 @@
         }
 
         input[type="range"] {
-            width: 100%; /* Si adatta al contenitore, perfetto per mobile */
+            width: 100%;
         }
 
         input[type="text"]:focus, input[type="number"]:focus, select:focus {
@@ -132,6 +131,8 @@
         .btn-success:hover { background-color: #059669; }
         .btn-danger { background-color: #ef4444; }
         .btn-danger:hover { background-color: #dc2626; }
+        .btn-secondary { background-color: #64748b; }
+        .btn-secondary:hover { background-color: #475569; }
 
         .checkbox-group {
             display: flex;
@@ -171,7 +172,7 @@
             display: flex;
             justify-content: center;
             width: 100%;
-            overflow: hidden; /* Evita scrollbars interne, gestite dallo zoom */
+            overflow: hidden;
             border: 1px inset var(--border);
         }
 
@@ -218,7 +219,13 @@
             width: 100%;
         }
 
-        /* RESPONSIVE DESIGN PER MOBILE */
+        .actions-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+            flex-wrap: wrap;
+        }
+
         @media (max-width: 600px) {
             .container { padding: 15px; }
             .section { padding: 15px; }
@@ -233,7 +240,6 @@
                 width: 100%;
             }
 
-            /* Mantieni orizzontale solo elementi specifici */
             .keep-row {
                 flex-direction: row;
                 align-items: center;
@@ -241,7 +247,6 @@
             }
 
             .checkbox-group { margin-left: 0 !important; }
-            .margin-auto-mobile { margin-left: 0 !important; }
             
             .controls-panel .flex-controls {
                 flex-direction: column;
@@ -249,6 +254,12 @@
             }
             .controls-panel .flex-controls > div {
                 width: 100%;
+            }
+            .actions-group > button {
+                flex: 1;
+                min-width: 110px; /* Ridotto leggermente per far entrare 3 bottoni */
+                font-size: 0.85rem;
+                padding: 10px;
             }
         }
     </style>
@@ -300,7 +311,7 @@
     </div>
 
     <div class="section">
-        <h2 class="section-title">3. Editor Grafico (Inquadratura Fissa)</h2>
+        <h2 class="section-title">3. Editor Grafico</h2>
         
         <div class="row">
             <div style="display: flex; gap: 10px; width: 100%;">
@@ -324,13 +335,17 @@
                 </div>
                 <div>
                     <label>Scala: <span id="scaleVal">1.0</span>x</label><br>
-                    <input type="range" id="objScale" min="0.1" max="5" step="0.05" value="1" oninput="updateObjectScale()" />
+                    <input type="range" id="objScale" min="0.1" max="20" step="0.05" value="1" oninput="updateObjectScale()" />
                 </div>
                 <div>
                     <label>Rotazione: <span id="rotVal">0</span>°</label><br>
                     <input type="range" id="objRotate" min="-180" max="180" step="1" value="0" oninput="updateObjectRotation()" />
                 </div>
-                <button onclick="deleteSelectedObject()" class="btn-danger" style="margin-top: 10px;">Elimina Oggetto</button>
+            </div>
+            <div class="actions-group">
+                <button onclick="fitSelectedObject()" class="btn-secondary" title="Proporzionale: riempie i bordi o copre tutto">Adatta / Riempi</button>
+                <button onclick="stretchSelectedObject()" class="btn-secondary" title="Deforma per coprire esattamente l'area">Stira (Stretch)</button>
+                <button onclick="deleteSelectedObject()" class="btn-danger">Elimina</button>
             </div>
         </div>
         
@@ -390,7 +405,6 @@
     window.addEventListener('DOMContentLoaded', () => {
         initEditor();
 
-        // Aggiorna lo zoom automaticamente ruotando o ridimensionando lo schermo
         window.addEventListener('resize', debounce(() => {
             if(canvasEditor && !isExporting) initEditor();
         }, 200));
@@ -451,9 +465,8 @@
         const targetH = parseInt(document.getElementById('canvasH').value) || 296;
         const bgCol = document.getElementById('bgColor').value;
 
-        // Calcolo dello spazio orizzontale reale disponibile sul device
         const wrapperParent = document.querySelector('.workspace');
-        const availableWidth = wrapperParent.clientWidth - 20; // 20px per padding di sicurezza
+        const availableWidth = wrapperParent.clientWidth - 20; 
         
         const baseWidth = targetW + (PADDING * 2);
         const baseHeight = targetH + (PADDING * 2);
@@ -466,7 +479,6 @@
         else if (maxDim <= 800) optimalZoom = 1.0;
         else optimalZoom = 0.7;
 
-        // Scalatura dinamica per far entrare SEMPRE il canvas su schermi piccoli (es. Mobile)
         if (baseWidth * optimalZoom > availableWidth) {
             optimalZoom = availableWidth / baseWidth;
         }
@@ -481,7 +493,7 @@
                 height: finalH,
                 backgroundColor: '#cbd5e1',
                 preserveObjectStacking: true,
-                allowTouchScrolling: true // FONDAMENTALE SU MOBILE: permette di scorrere la pagina
+                allowTouchScrolling: true
             });
             canvasEditor.setZoom(currentZoom);
         } else {
@@ -582,6 +594,78 @@
                 canvasEditor.remove(object);
             });
         }
+    }
+
+    // -- LOGICA ADATTA / RIEMPI --
+    function fitSelectedObject() {
+        const obj = canvasEditor.getActiveObject();
+        if (!obj) return;
+
+        const targetW = parseInt(document.getElementById('canvasW').value) || 144;
+        const targetH = parseInt(document.getElementById('canvasH').value) || 296;
+
+        const baseW = obj.width;
+        const baseH = obj.height;
+        if(baseW === 0 || baseH === 0) return;
+
+        let angle = (obj.angle % 360 + 360) % 360; 
+        let isSideways = (angle > 45 && angle < 135) || (angle > 225 && angle < 315);
+        
+        let scaleX = targetW / baseW;
+        let scaleY = targetH / baseH;
+
+        if (isSideways) {
+            scaleX = targetW / baseH;
+            scaleY = targetH / baseW;
+        }
+
+        const scaleContain = Math.min(scaleX, scaleY);
+        const scaleCover = Math.max(scaleX, scaleY);
+
+        const currentScale = obj.scaleX;
+        let newScale = scaleContain;
+        
+        if (Math.abs(currentScale - scaleContain) < 0.05) {
+            newScale = scaleCover;
+        } else if (Math.abs(currentScale - scaleCover) < 0.05) {
+            newScale = scaleContain;
+        }
+
+        // Forza proporzioni sbloccate in caso sia stato applicato uno stretch in precedenza
+        obj.set({
+            scaleX: newScale,
+            scaleY: newScale,
+            left: PADDING + (targetW / 2),
+            top: PADDING + (targetH / 2)
+        });
+
+        canvasEditor.renderAll();
+        syncControlsWithObject();
+    }
+
+    // -- NUOVA LOGICA STRETCH --
+    function stretchSelectedObject() {
+        const obj = canvasEditor.getActiveObject();
+        if (!obj) return;
+
+        const targetW = parseInt(document.getElementById('canvasW').value) || 144;
+        const targetH = parseInt(document.getElementById('canvasH').value) || 296;
+
+        const baseW = obj.width;
+        const baseH = obj.height;
+        if(baseW === 0 || baseH === 0) return;
+
+        // Azzeriamo la rotazione per fare uno stretch pulito sui bordi dell'e-paper
+        obj.set({
+            angle: 0,
+            scaleX: targetW / baseW,
+            scaleY: targetH / baseH,
+            left: PADDING + (targetW / 2),
+            top: PADDING + (targetH / 2)
+        });
+
+        canvasEditor.renderAll();
+        syncControlsWithObject();
     }
 
     function showObjectControls() {
