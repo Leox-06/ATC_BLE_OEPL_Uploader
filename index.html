@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>E-Paper Smart Uploader</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --bg-color: #f8fafc;
+            --surface: #ffffff;
+            --border: #e2e8f0;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --success: #10b981;
+        }
+
+        /* Box-sizing globale per prevenire overflow */
+        *, *::before, *::after { box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px 10px; /* Padding ridotto per mobile */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            max-width: 900px;
+            width: 100%;
+            background: var(--surface);
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        h1 {
+            text-align: center;
+            color: var(--primary);
+            margin-top: 0;
+            margin-bottom: 20px;
+            font-weight: 700;
+            font-size: 1.5rem;
+        }
+
+        .section {
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            background-color: var(--surface);
+        }
+
+        .section-title {
+            font-weight: 600;
+            font-size: 1.1rem;
+            margin-top: 0;
+            margin-bottom: 15px;
+            border-bottom: 2px solid var(--border);
+            padding-bottom: 10px;
+        }
+
+        .row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        label {
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            display: inline-block;
+            margin-bottom: 4px;
+        }
+
+        input[type="text"], input[type="number"], select, input[type="file"] {
+            padding: 8px 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.95rem;
+            outline: none;
+            transition: border-color 0.2s;
+            max-width: 100%;
+        }
+
+        input[type="color"] {
+            padding: 2px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            width: 50px;
+            height: 38px;
+            cursor: pointer;
+            background: white;
+        }
+
+        input[type="range"] {
+            width: 100%; /* Si adatta al contenitore, perfetto per mobile */
+        }
+
+        input[type="text"]:focus, input[type="number"]:focus, select:focus {
+            border-color: var(--primary);
+        }
+
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+            font-size: 0.95rem;
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        button:hover { background-color: var(--primary-hover); }
+        button:active { transform: scale(0.97); }
+        
+        .btn-success { background-color: var(--success); }
+        .btn-success:hover { background-color: #059669; }
+        .btn-danger { background-color: #ef4444; }
+        .btn-danger:hover { background-color: #dc2626; }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .checkbox-group input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            margin: 0;
+        }
+
+        #status-bar {
+            background-color: #e0f2fe;
+            color: #0369a1;
+            padding: 12px;
+            border-radius: 6px;
+            font-weight: 600;
+            text-align: center;
+            margin-bottom: 20px;
+            word-break: break-word;
+        }
+
+        .workspace {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            align-items: center;
+            width: 100%;
+        }
+
+        .canvas-container-wrapper {
+            background-color: #cbd5e1; 
+            border-radius: 6px;
+            padding: 10px;
+            display: flex;
+            justify-content: center;
+            width: 100%;
+            overflow: hidden; /* Evita scrollbars interne, gestite dallo zoom */
+            border: 1px inset var(--border);
+        }
+
+        .canvas-container { margin: 0 auto; }
+
+        .preview-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+        }
+
+        #finalCanvas {
+            border: 2px solid var(--text-main);
+            background-color: white;
+            max-width: 100%;
+            height: auto;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        #log-area {
+            margin-top: 10px;
+            background-color: #1e293b;
+            color: #f8fafc;
+            border-radius: 6px;
+            padding: 15px;
+            font-family: monospace;
+            font-size: 0.85rem;
+            height: 150px;
+            overflow-y: auto;
+            width: 100%;
+            word-break: break-all;
+        }
+
+        .hidden { display: none !important; }
+        
+        .controls-panel {
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 15px;
+            margin-top: 10px;
+            width: 100%;
+        }
+
+        /* RESPONSIVE DESIGN PER MOBILE */
+        @media (max-width: 600px) {
+            .container { padding: 15px; }
+            .section { padding: 15px; }
+            
+            .row {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 12px;
+            }
+            
+            .row > div, .row > input, .row > button {
+                width: 100%;
+            }
+
+            /* Mantieni orizzontale solo elementi specifici */
+            .keep-row {
+                flex-direction: row;
+                align-items: center;
+                flex-wrap: wrap;
+            }
+
+            .checkbox-group { margin-left: 0 !important; }
+            .margin-auto-mobile { margin-left: 0 !important; }
+            
+            .controls-panel .flex-controls {
+                flex-direction: column;
+                gap: 15px;
+            }
+            .controls-panel .flex-controls > div {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>E-Paper Smart Uploader</h1>
+    
+    <div id="status-bar">Stato: Disconnesso</div>
+
+    <div class="section">
+        <h2 class="section-title">1. Connessione Tag</h2>
+        <div class="row keep-row">
+            <div style="flex: 1;">
+                <label>Filtro Nome:</label><br>
+                <input type="text" id="namePrefix" value="ATC_" placeholder="ATC_" style="width: 100%;"/>
+            </div>
+            <div style="align-self: flex-end;">
+                <button id="btnConnect" onclick="preConnect()">Connetti</button>
+                <button id="btnDisconnect" class="hidden" onclick="disconnect()">Disconnetti</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2 class="section-title">2. Impostazioni Display</h2>
+        <div class="row keep-row">
+            <div style="flex: 1; min-width: 80px;">
+                <label>Larghezza:</label><br>
+                <input type="number" id="canvasW" value="144" style="width: 100%;" onchange="initEditor()"/>
+            </div>
+            <div style="flex: 1; min-width: 80px;">
+                <label>Altezza:</label><br>
+                <input type="number" id="canvasH" value="296" style="width: 100%;" onchange="initEditor()"/>
+            </div>
+        </div>
+        <div class="row" style="margin-top: 15px;">
+            <div class="checkbox-group">
+                <input type="checkbox" id="chkSecondColor" checked />
+                <label>Usa Colore 2 (Rosso)</label>
+            </div>
+            <div class="checkbox-group">
+                <input type="checkbox" id="chkThirdColor" />
+                <label>Usa Colore 3 (Giallo)</label>
+            </div>
+            <button onclick="sendcmd('0005')" style="width: 100%; margin-top: 5px;">Auto Rileva da Tag</button>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2 class="section-title">3. Editor Grafico (Inquadratura Fissa)</h2>
+        
+        <div class="row">
+            <div style="display: flex; gap: 10px; width: 100%;">
+                <div>
+                    <label>Sfondo:</label><br>
+                    <input type="color" id="bgColor" value="#ffffff" onchange="updateBgColor()" title="Sfondo del display" />
+                </div>
+                <div style="flex: 1;">
+                    <label>Carica Immagine:</label><br>
+                    <input type="file" id="imageInput" accept="image/*" style="width: 100%;" />
+                </div>
+            </div>
+            <button onclick="addTextToCanvas()" style="width: 100%;">+ Aggiungi Testo</button>
+        </div>
+
+        <div class="controls-panel hidden" id="objectControls">
+            <div class="row flex-controls" style="margin-bottom: 0;">
+                <div style="display:flex; flex-direction:column;">
+                    <label>Colore Elemento:</label>
+                    <input type="color" id="objColor" value="#000000" onchange="applyColorToObject()" title="Colore testo/forma" />
+                </div>
+                <div>
+                    <label>Scala: <span id="scaleVal">1.0</span>x</label><br>
+                    <input type="range" id="objScale" min="0.1" max="5" step="0.05" value="1" oninput="updateObjectScale()" />
+                </div>
+                <div>
+                    <label>Rotazione: <span id="rotVal">0</span>°</label><br>
+                    <input type="range" id="objRotate" min="-180" max="180" step="1" value="0" oninput="updateObjectRotation()" />
+                </div>
+                <button onclick="deleteSelectedObject()" class="btn-danger" style="margin-top: 10px;">Elimina Oggetto</button>
+            </div>
+        </div>
+        
+        <div class="workspace" style="margin-top: 15px;">
+            <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted); text-align: center;">
+                <i>L'area delimitata dai bordi tratteggiati verrà inviata al display.</i>
+            </p>
+            
+            <div class="canvas-container-wrapper" id="editorWrapper">
+                <canvas id="fabricCanvas"></canvas>
+            </div>
+
+            <div class="row" id="processingControls" style="width: 100%; gap: 15px;">
+                <div style="width: 100%;">
+                    <label>Dithering:</label>
+                    <select id="ditherMode" style="width: 100%;">
+                        <option value="atkinson">Atkinson (Migliore)</option>
+                        <option value="floyd">Floyd-Steinberg</option>
+                        <option value="none">Nessuno (Netto)</option>
+                    </select>
+                </div>
+                <div class="checkbox-group" style="width: 100%;">
+                    <input type="checkbox" id="chkFlipV" />
+                    <label>Capovolgi Verticalmente</label>
+                </div>
+                <button onclick="processImage()" class="btn-success" style="width: 100%;">Genera Anteprima</button>
+            </div>
+
+            <div class="preview-container hidden" id="previewArea">
+                <h3 style="margin:0; font-size:1rem; color:var(--text-muted)">Anteprima Ritagliata</h3>
+                <canvas id="finalCanvas"></canvas>
+                <div class="row" style="margin-top: 15px; width: 100%;">
+                    <button id="btnUploadRaw" onclick="startUpload(false)">Invia Lento</button>
+                    <button id="btnUploadCompress" onclick="startUpload(true)" class="btn-success">Invia Compresso (Veloce)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <textarea id="pixelDataHex" class="hidden"></textarea>
+    <div style="width: 100%;">
+        <label>Console Log</label>
+        <div id="log-area"></div>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+
+<script>
+    let canvasEditor = null;
+    let artboardRect = null;
+    let currentZoom = 1;
+    let isExporting = false;
+    const PADDING = 80;
+
+    window.addEventListener('DOMContentLoaded', () => {
+        initEditor();
+
+        // Aggiorna lo zoom automaticamente ruotando o ridimensionando lo schermo
+        window.addEventListener('resize', debounce(() => {
+            if(canvasEditor && !isExporting) initEditor();
+        }, 200));
+
+        canvasEditor.on('selection:created', showObjectControls);
+        canvasEditor.on('selection:updated', showObjectControls);
+        canvasEditor.on('selection:cleared', hideObjectControls);
+        canvasEditor.on('object:modified', syncControlsWithObject);
+        canvasEditor.on('object:scaling', syncControlsWithObject);
+        canvasEditor.on('object:rotating', syncControlsWithObject);
+
+        window.addEventListener('keydown', function(e) {
+            if (e.key === 'Delete' || e.key === 'Backspace') {
+                if (canvasEditor.getActiveObject() && !canvasEditor.getActiveObject().isEditing) {
+                    deleteSelectedObject();
+                }
+            }
+        });
+
+        // Overlay Grafico: Maschera e Bordo
+        canvasEditor.on('after:render', function() {
+            if (isExporting) return;
+
+            const ctx = canvasEditor.contextContainer;
+            const targetW = parseInt(document.getElementById('canvasW').value) || 144;
+            const targetH = parseInt(document.getElementById('canvasH').value) || 296;
+
+            ctx.save();
+            const z = canvasEditor.getZoom();
+            ctx.scale(z, z);
+
+            ctx.fillStyle = 'rgba(203, 213, 225, 0.7)';
+            ctx.fillRect(0, 0, targetW + PADDING * 2, PADDING);
+            ctx.fillRect(0, PADDING + targetH, targetW + PADDING * 2, PADDING);
+            ctx.fillRect(0, PADDING, PADDING, targetH);
+            ctx.fillRect(PADDING + targetW, PADDING, PADDING, targetH);
+
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2 / z;
+            ctx.setLineDash([6 / z, 6 / z]);
+            ctx.strokeRect(PADDING, PADDING, targetW, targetH);
+
+            ctx.restore();
+        });
+    });
+
+    function debounce(func, wait) {
+        let timeout;
+        return function executedFunction(...args) {
+            const later = () => { clearTimeout(timeout); func(...args); };
+            clearTimeout(timeout);
+            timeout = setTimeout(later, wait);
+        };
+    }
+
+    function initEditor() {
+        const targetW = parseInt(document.getElementById('canvasW').value) || 144;
+        const targetH = parseInt(document.getElementById('canvasH').value) || 296;
+        const bgCol = document.getElementById('bgColor').value;
+
+        // Calcolo dello spazio orizzontale reale disponibile sul device
+        const wrapperParent = document.querySelector('.workspace');
+        const availableWidth = wrapperParent.clientWidth - 20; // 20px per padding di sicurezza
+        
+        const baseWidth = targetW + (PADDING * 2);
+        const baseHeight = targetH + (PADDING * 2);
+
+        let optimalZoom = 1;
+        const maxDim = Math.max(targetW, targetH);
+        
+        if (maxDim <= 300) optimalZoom = 2.0;
+        else if (maxDim <= 500) optimalZoom = 1.5;
+        else if (maxDim <= 800) optimalZoom = 1.0;
+        else optimalZoom = 0.7;
+
+        // Scalatura dinamica per far entrare SEMPRE il canvas su schermi piccoli (es. Mobile)
+        if (baseWidth * optimalZoom > availableWidth) {
+            optimalZoom = availableWidth / baseWidth;
+        }
+
+        currentZoom = optimalZoom;
+        const finalW = baseWidth * currentZoom;
+        const finalH = baseHeight * currentZoom;
+
+        if (!canvasEditor) {
+            canvasEditor = new fabric.Canvas('fabricCanvas', {
+                width: finalW,
+                height: finalH,
+                backgroundColor: '#cbd5e1',
+                preserveObjectStacking: true,
+                allowTouchScrolling: true // FONDAMENTALE SU MOBILE: permette di scorrere la pagina
+            });
+            canvasEditor.setZoom(currentZoom);
+        } else {
+            canvasEditor.setWidth(finalW);
+            canvasEditor.setHeight(finalH);
+            canvasEditor.setZoom(currentZoom);
+        }
+
+        if (artboardRect) {
+            canvasEditor.remove(artboardRect);
+        }
+
+        artboardRect = new fabric.Rect({
+            left: PADDING,
+            top: PADDING,
+            width: targetW,
+            height: targetH,
+            fill: bgCol,
+            selectable: false,
+            evented: false,
+            shadow: new fabric.Shadow({
+                color: 'rgba(0,0,0,0.15)',
+                blur: 8,
+                offsetX: 0,
+                offsetY: 0
+            })
+        });
+        
+        canvasEditor.add(artboardRect);
+        canvasEditor.sendToBack(artboardRect);
+
+        canvasEditor.on('object:added', function(e) {
+            if (e.target !== artboardRect) artboardRect.sendToBack();
+        });
+    }
+
+    function updateBgColor() {
+        if (artboardRect && canvasEditor) {
+            artboardRect.set('fill', document.getElementById('bgColor').value);
+            canvasEditor.renderAll();
+        }
+    }
+
+    document.getElementById('imageInput').addEventListener('change', function (e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function (event) {
+            fabric.Image.fromURL(event.target.result, function(img) {
+                const targetW = parseInt(document.getElementById('canvasW').value) || 144;
+                const targetH = parseInt(document.getElementById('canvasH').value) || 296;
+                const scale = Math.min((targetW * 0.8) / img.width, (targetH * 0.8) / img.height);
+                
+                img.set({
+                    left: PADDING + (targetW / 2),
+                    top: PADDING + (targetH / 2),
+                    originX: 'center',
+                    originY: 'center',
+                    scaleX: scale,
+                    scaleY: scale
+                });
+                
+                canvasEditor.add(img);
+                canvasEditor.setActiveObject(img);
+            });
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+    });
+
+    function addTextToCanvas() {
+        if(!canvasEditor) return;
+        const color = document.getElementById('objColor').value;
+        const targetW = parseInt(document.getElementById('canvasW').value) || 144;
+        const targetH = parseInt(document.getElementById('canvasH').value) || 296;
+
+        const text = new fabric.IText('Tuo Testo', {
+            left: PADDING + (targetW / 2),
+            top: PADDING + (targetH / 2),
+            originX: 'center',
+            originY: 'center',
+            fontFamily: 'Inter, sans-serif',
+            fontWeight: 'bold',
+            fill: color,
+            fontSize: 24
+        });
+        canvasEditor.add(text);
+        canvasEditor.setActiveObject(text);
+    }
+
+    function deleteSelectedObject() {
+        if (!canvasEditor) return;
+        const activeObjects = canvasEditor.getActiveObjects();
+        if (activeObjects.length) {
+            canvasEditor.discardActiveObject();
+            activeObjects.forEach(function(object) {
+                canvasEditor.remove(object);
+            });
+        }
+    }
+
+    function showObjectControls() {
+        document.getElementById('objectControls').classList.remove('hidden');
+        syncControlsWithObject();
+    }
+
+    function hideObjectControls() {
+        document.getElementById('objectControls').classList.add('hidden');
+    }
+
+    function syncControlsWithObject() {
+        const obj = canvasEditor.getActiveObject();
+        if (!obj) return;
+        
+        const scaleVal = obj.scaleX || 1;
+        document.getElementById('objScale').value = scaleVal;
+        document.getElementById('scaleVal').innerText = scaleVal.toFixed(2);
+        
+        let angleVal = obj.angle || 0;
+        angleVal = angleVal % 360;
+        if (angleVal > 180) angleVal -= 360;
+        document.getElementById('objRotate').value = angleVal;
+        document.getElementById('rotVal').innerText = Math.round(angleVal);
+
+        if (obj.fill && typeof obj.fill === 'string' && obj.fill.startsWith('#')) {
+            document.getElementById('objColor').value = obj.fill;
+        }
+    }
+
+    function updateObjectScale() {
+        const obj = canvasEditor.getActiveObject();
+        if (!obj) return;
+        const val = parseFloat(document.getElementById('objScale').value);
+        obj.set({ scaleX: val, scaleY: val });
+        canvasEditor.renderAll();
+        document.getElementById('scaleVal').innerText = val.toFixed(2);
+    }
+
+    function updateObjectRotation() {
+        const obj = canvasEditor.getActiveObject();
+        if (!obj) return;
+        const val = parseFloat(document.getElementById('objRotate').value);
+        obj.rotate(val);
+        canvasEditor.renderAll();
+        document.getElementById('rotVal').innerText = Math.round(val);
+    }
+
+    function applyColorToObject() {
+        const obj = canvasEditor.getActiveObject();
+        const color = document.getElementById('objColor').value;
+        if (obj && (obj.type === 'i-text' || obj.type === 'text')) {
+            obj.set('fill', color);
+            canvasEditor.renderAll();
+        } else if (obj) {
+            if(obj.set) obj.set('fill', color);
+            canvasEditor.renderAll();
+        }
+    }
+
+    function processImage() {
+        if (!canvasEditor) return;
+
+        const targetW = parseInt(document.getElementById('canvasW').value) || 144;
+        const targetH = parseInt(document.getElementById('canvasH').value) || 296;
+
+        canvasEditor.discardActiveObject();
+        isExporting = true;
+        
+        canvasEditor.setZoom(1);
+        canvasEditor.setWidth(targetW + PADDING * 2);
+        canvasEditor.setHeight(targetH + PADDING * 2);
+        canvasEditor.renderAll();
+
+        const croppedCanvas = canvasEditor.toCanvasElement(1, {
+            left: PADDING,
+            top: PADDING,
+            width: targetW,
+            height: targetH
+        });
+
+        isExporting = false;
+        canvasEditor.setZoom(currentZoom);
+        canvasEditor.setWidth((targetW + PADDING * 2) * currentZoom);
+        canvasEditor.setHeight((targetH + PADDING * 2) * currentZoom);
+        canvasEditor.renderAll();
+
+        const canvas = document.getElementById('finalCanvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        
+        ctx.drawImage(croppedCanvas, 0, 0);
+
+        const ditherMode = document.getElementById('ditherMode').value;
+        const useRed = document.getElementById('chkSecondColor').checked;
+        const useYellow = document.getElementById('chkThirdColor').checked;
+        
+        if (ditherMode !== 'none') {
+            applyDithering(ctx, targetW, targetH, ditherMode, useRed, useYellow);
+        } else {
+            applyThreshold(ctx, targetW, targetH, useRed, useYellow);
+        }
+
+        document.getElementById('previewArea').classList.remove('hidden');
+        generatePixelPayload(ctx, targetW, targetH, useRed, useYellow);
+        addLog("Elaborazione e Ritaglio Completati.");
+        
+        document.getElementById('previewArea').scrollIntoView({behavior: "smooth"});
+    }
+
+    function findNearestColor(r, g, b, isRedEnabled, isYellowEnabled) {
+        const colorWhite = [255, 255, 255];
+        const colorBlack = [0, 0, 0];
+        const colorRed = [255, 0, 0];
+        const colorYellow = [255, 255, 0];
+
+        const distWhite = Math.sqrt((r-255)**2 + (g-255)**2 + (b-255)**2);
+        const distBlack = Math.sqrt(r**2 + g**2 + b**2);
+        let distRedVal = Math.sqrt((r-255)**2 + g**2 + b**2);
+        let distYellowVal = Math.sqrt((r-255)**2 + g**2 + b**2);
+
+        let minDist = distWhite;
+        let nearestColor = colorWhite;
+
+        if (distBlack < minDist) { minDist = distBlack; nearestColor = colorBlack; }
+        if (isRedEnabled && distRedVal < minDist) { minDist = distRedVal; nearestColor = colorRed; }
+        if (isYellowEnabled && distYellowVal < minDist) { minDist = distYellowVal; nearestColor = colorYellow; }
+
+        return nearestColor;
+    }
+
+    function applyThreshold(ctx, width, height, isRedEnabled, isYellowEnabled) {
+        const imageData = ctx.getImageData(0, 0, width, height);
+        const data = imageData.data;
+        for (let i = 0; i < data.length; i += 4) {
+            if (data[i+3] === 0) {
+                data[i] = 255; data[i+1] = 255; data[i+2] = 255; data[i+3] = 255;
+            } else {
+                const [nR, nG, nB] = findNearestColor(data[i], data[i+1], data[i+2], isRedEnabled, isYellowEnabled);
+                data[i] = nR; data[i+1] = nG; data[i+2] = nB;
+            }
+        }
+        ctx.putImageData(imageData, 0, 0);
+    }
+
+    function applyDithering(ctx, width, height, mode, isRedEnabled, isYellowEnabled) {
+        const imageData = ctx.getImageData(0, 0, width, height);
+        const data = imageData.data;
+        
+        for (let i = 0; i < data.length; i += 4) {
+            if (data[i+3] === 0) {
+                data[i] = 255; data[i+1] = 255; data[i+2] = 255; data[i+3] = 255;
+            }
+        }
+
+        const errR = new Float32Array(width * height);
+        const errG = new Float32Array(width * height);
+        const errB = new Float32Array(width * height);
+
+        const clamp = v => Math.max(0, Math.min(255, v));
+
+        const addError = (x, y, r, g, b, factor) => {
+            if (x < 0 || x >= width || y < 0 || y >= height) return;
+            const idx = y * width + x;
+            errR[idx] += r * factor;
+            errG[idx] += g * factor;
+            errB[idx] += b * factor;
+        };
+
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const idx = y * width + x;
+                const ptr = idx * 4;
+
+                const oldR = clamp(data[ptr] + errR[idx]);
+                const oldG = clamp(data[ptr+1] + errG[idx]);
+                const oldB = clamp(data[ptr+2] + errB[idx]);
+
+                const [newR, newG, newB] = findNearestColor(oldR, oldG, oldB, isRedEnabled, isYellowEnabled);
+
+                data[ptr] = newR; data[ptr+1] = newG; data[ptr+2] = newB;
+
+                const diffR = oldR - newR;
+                const diffG = oldG - newG;
+                const diffB = oldB - newB;
+
+                if (mode === 'floyd') {
+                    addError(x + 1, y, diffR, diffG, diffB, 7/16);
+                    addError(x - 1, y + 1, diffR, diffG, diffB, 3/16);
+                    addError(x, y + 1, diffR, diffG, diffB, 5/16);
+                    addError(x + 1, y + 1, diffR, diffG, diffB, 1/16);
+                } else if (mode === 'atkinson') {
+                    addError(x + 1, y, diffR, diffG, diffB, 1/8);
+                    addError(x + 2, y, diffR, diffG, diffB, 1/8);
+                    addError(x - 1, y + 1, diffR, diffG, diffB, 1/8);
+                    addError(x, y + 1, diffR, diffG, diffB, 1/8);
+                    addError(x + 1, y + 1, diffR, diffG, diffB, 1/8);
+                    addError(x, y + 2, diffR, diffG, diffB, 1/8);
+                }
+            }
+        }
+        ctx.putImageData(imageData, 0, 0);
+    }
+
+    function rotateImageData(imageData, rotations) {
+        const originalWidth = imageData.width;
+        const originalHeight = imageData.height;
+        const originalData = imageData.data;
+        const numRotations = (parseInt(rotations, 10) % 4 + 4) % 4;
+        if (numRotations === 0) return imageData;
+        
+        let rotatedData = new Uint8ClampedArray(originalData.length);
+        if (numRotations === 2) {
+            for (let y = 0; y < originalHeight; y++) {
+                for (let x = 0; x < originalWidth; x++) {
+                    const originalIndex = (y * originalWidth + x) * 4;
+                    const targetX = originalWidth - 1 - x;
+                    const targetY = originalHeight - 1 - y;
+                    const targetIndex = (targetY * originalWidth + targetX) * 4;
+                    rotatedData[targetIndex] = originalData[originalIndex];
+                    rotatedData[targetIndex + 1] = originalData[originalIndex + 1];
+                    rotatedData[targetIndex + 2] = originalData[originalIndex + 2];
+                    rotatedData[targetIndex + 3] = originalData[originalIndex + 3];
+                }
+            }
+        }
+        return new ImageData(rotatedData, originalWidth, originalHeight);
+    }
+
+    function generatePixelPayload(ctx, width, height, isRedEnabled, isYellowEnabled) {
+        const flipV = document.getElementById('chkFlipV').checked;
+        let imgData = ctx.getImageData(0, 0, width, height);
+        
+        if (flipV) imgData = rotateImageData(imgData, 2);
+
+        const pixels = imgData.data;
+        const byteData = [];
+        const byteDataRed = [];
+        let currentByte = 0;
+        let currentByteRed = 0;
+        let bitPosition = 7;
+        const colorPlaneActive = isYellowEnabled || isRedEnabled;
+
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const i = (y * width + x) * 4;
+                const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+                let isBlack = false, isRedFlag = false, isYellowFlag = false;
+
+                if (r < 128 && g < 128 && b < 128) {
+                    isBlack = true;
+                } else if (isYellowEnabled && r > 128 && g > 128 && b < 128) {
+                    isYellowFlag = true;
+                } else if (isRedEnabled && r > 128 && g < 128 && b < 128) {
+                    isRedFlag = true;
+                }
+
+                if (!isBlack && !isRedFlag && !isYellowFlag) {
+                    currentByte |= (1 << bitPosition);
+                } else if (isRedFlag) {
+                    currentByte |= (1 << bitPosition);
+                    currentByteRed |= (1 << bitPosition);
+                } else if (isYellowFlag) {
+                    currentByteRed |= (1 << bitPosition);
+                }
+
+                bitPosition--;
+                if (bitPosition < 0) {
+                    byteData.push(currentByte);
+                    if (colorPlaneActive) byteDataRed.push(currentByteRed);
+                    currentByte = 0; currentByteRed = 0; bitPosition = 7;
+                }
+            }
+        }
+        
+        if (bitPosition !== 7) {
+            byteData.push(currentByte);
+            if (colorPlaneActive) byteDataRed.push(currentByteRed);
+        }
+
+        let byteDataCombined = [];
+        for (let b = 0; b < byteData.length; b++) byteDataCombined.push(~byteData[b] & 0xFF);
+        if (colorPlaneActive) {
+            for (let b = 0; b < byteDataRed.length; b++) byteDataCombined.push(byteDataRed[b]);
+        }
+
+        const hexString = byteDataCombined.map(b => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+        document.getElementById('pixelDataHex').value = hexString;
+        addLog(`Payload: ${byteDataCombined.length} bytes`);
+    }
+
+    // --- BLUETOOTH LOGIC ---
+    let bleDevice = null, gattServer = null, writeCharacteristic = null;
+    let packets = [], totalPackets = 0, packetIndex = 0, currentBlockId = 0, imgArray = "", imgArrayLen = 0;
+    const BLOCK_DATA_SIZE = 4096, BLOCK_PART_DATA_SIZE = 230;
+
+    function addLog(msg) {
+        const logArea = document.getElementById("log-area");
+        logArea.innerHTML = `[${new Date().toLocaleTimeString()}] ${msg}<br>` + logArea.innerHTML;
+    }
+    function setStatus(msg) { document.getElementById("status-bar").innerHTML = msg; }
+    function hexToBytes(hex) {
+        const bytes = new Uint8Array(hex.length / 2);
+        for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+        return bytes;
+    }
+    function bytesToHex(byteArray) {
+        return Array.from(new Uint8Array(byteArray)).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+    }
+
+    async function sendCommand(cmdArray) {
+        if (writeCharacteristic) {
+            try { await writeCharacteristic.writeValueWithoutResponse(cmdArray); } 
+            catch (error) { addLog("Errore Invio: " + error); }
+        }
+    }
+    async function sendcmd(cmdHex) { await sendCommand(hexToBytes(cmdHex)); }
+
+    function preConnect() {
+        if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) { disconnect(); return; }
+        const namePrefix = document.getElementById('namePrefix').value.trim();
+        
+        navigator.bluetooth.requestDevice({
+            optionalServices: [0x1337],
+            acceptAllDevices: false,
+            filters: [{ namePrefix: namePrefix }]
+        }).then(device => {
+            bleDevice = device;
+            bleDevice.addEventListener('gattserverdisconnected', disconnect);
+            connect();
+        }).catch(err => addLog("Connessione annullata."));
+    }
+
+    function connect() {
+        setStatus("Connessione...");
+        bleDevice.gatt.connect()
+            .then(server => server.getPrimaryService(0x1337))
+            .then(service => service.getCharacteristic(0x1337))
+            .then(characteristic => {
+                writeCharacteristic = characteristic;
+                return characteristic.startNotifications();
+            })
+            .then(() => {
+                writeCharacteristic.addEventListener('characteristicvaluechanged', bleNotificationHandler);
+                setStatus(`Connesso: ${bleDevice.name}`);
+                document.getElementById('btnConnect').classList.add('hidden');
+                document.getElementById('btnDisconnect').classList.remove('hidden');
+                addLog('Bluetooth Connesso.');
+            })
+            .catch(err => {
+                setStatus("Errore Bluetooth");
+                addLog("GATT Fallito: " + err);
+            });
+    }
+
+    function disconnect() {
+        if (bleDevice && bleDevice.gatt) bleDevice.gatt.disconnect();
+        bleDevice = null; writeCharacteristic = null;
+        setStatus("Disconnesso");
+        document.getElementById('btnConnect').classList.remove('hidden');
+        document.getElementById('btnDisconnect').classList.add('hidden');
+    }
+
+    const crc32Table = (() => {
+        let c; const table = [];
+        for(let n=0; n<256; n++){
+            c = n;
+            for(let k=0; k<8; k++) c = ((c&1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1));
+            table[n] = c;
+        }
+        return table;
+    })();
+
+    function crc32(byteArray) {
+        let crc = 0 ^ (-1);
+        for (let i = 0; i < byteArray.length; i++) crc = (crc >>> 8) ^ crc32Table[(crc ^ byteArray[i]) & 0xFF];
+        return (crc ^ (-1)) >>> 0;
+    }
+
+    function hexToByteArray(hexStr) {
+        const byteArray = [];
+        const len = hexStr.length / 2;
+        byteArray.push(len & 0xff, (len >> 8) & 0xff, 0x00, 0x00);
+        let crcSum = 0;
+        for (let i = 0; i < hexStr.length; i += 2) {
+            const val = parseInt(hexStr.substring(i, i+2), 16);
+            crcSum += val;
+            byteArray.push(val);
+        }
+        byteArray[2] = crcSum & 0xff; byteArray[3] = (crcSum >> 8) & 0xff;
+        return byteArray;
+    }
+
+    class AvailDataInfo {
+        constructor(checksum, dataVer, dataSize, dataType) {
+            this.checksum = checksum; this.dataVer = dataVer; this.dataSize = dataSize; this.dataType = dataType;
+        }
+        toHexString() {
+            const hCsum = this.checksum.toString(16).padStart(2,'0').toUpperCase();
+            const hVer = this.dataVer.toString(16).padStart(8,'0').toUpperCase().match(/.{2}/g).reverse().join('');
+            const hSize = this.dataSize.toString(16).padStart(4,'0').toUpperCase().match(/.{2}/g).reverse().join('');
+            const hType = this.dataType.toString(16).padStart(2,'0').toUpperCase();
+            return hCsum + hVer + hSize + hType + "000000";
+        }
+    }
+
+    class BlockPart {
+        constructor(blockId, partId, dataSlice) {
+            this.buffer = new Uint8Array(3 + BLOCK_PART_DATA_SIZE);
+            this.buffer[1] = blockId; this.buffer[2] = partId;
+            for (let i = 0; i < BLOCK_PART_DATA_SIZE; i++) this.buffer[3 + i] = dataSlice[i] || 0;
+            let total = 0;
+            for (let i = 1; i < this.buffer.length; i++) total += this.buffer[i];
+            this.buffer[0] = total & 0xFF;
+        }
+        toHexString() { return bytesToHex(this.buffer); }
+    }
+
+    function startUpload(isCompressed) {
+        let hexPayload = document.getElementById('pixelDataHex').value;
+        if (!hexPayload) { alert("Genera prima l'anteprima!"); return; }
+        
+        const w = parseInt(document.getElementById('canvasW').value) || 144;
+        const h = parseInt(document.getElementById('canvasH').value) || 296;
+        const useRed = document.getElementById('chkSecondColor').checked;
+        const useYellow = document.getElementById('chkThirdColor').checked;
+        const colorsFlag = (useRed || useYellow) ? "02" : "01";
+        let unCompressedSize = hexPayload.length / 2;
+
+        if (isCompressed) {
+            const wHex = (w & 0xFFFF).toString(16).padStart(4, '0').match(/.{2}/g).reverse().join('');
+            const hHex = (h & 0xFFFF).toString(16).padStart(4, '0').match(/.{2}/g).reverse().join('');
+            const header = "06" + wHex + hHex + colorsFlag;
+            const u8 = new Uint8Array((header + hexPayload).match(/.{1,2}/g).map(b => parseInt(b, 16)));
+            
+            const compressedBytes = pako.deflate(u8, { level: 9, windowBits: 12 });
+            imgArray = (unCompressedSize >>> 0).toString(16).padStart(8, '0').match(/.{2}/g).reverse().join('') + bytesToHex(compressedBytes);
+            imgArrayLen = imgArray.length;
+
+            sendcmd("0064" + new AvailDataInfo(255, crc32(hexToByteArray(imgArray)), imgArrayLen/2, 0x30).toHexString());
+        } else {
+            imgArray = hexPayload;
+            imgArrayLen = imgArray.length;
+            sendcmd("0064" + new AvailDataInfo(255, crc32(hexToByteArray(imgArray)), imgArrayLen/2, (useRed||useYellow) ? 0x21 : 0x20).toHexString());
+        }
+    }
+
+    function sendBlockData(blockId) {
+        const start = blockId * BLOCK_DATA_SIZE * 2;
+        const dataBytes = hexToByteArray(imgArray.substring(start, start + BLOCK_DATA_SIZE * 2));
+        packets = [];
+        totalPackets = Math.ceil(dataBytes.length / BLOCK_PART_DATA_SIZE);
+        for (let i = 0; i < totalPackets; i++) {
+            packets.push(new BlockPart(blockId, i, dataBytes.slice(i * BLOCK_PART_DATA_SIZE, (i + 1) * BLOCK_PART_DATA_SIZE)).toHexString());
+        }
+        packetIndex = 0;
+        sendNextPart();
+    }
+
+    function sendNextPart() {
+        if (packetIndex < totalPackets) {
+            setStatus(`Upload... ${Math.floor(((currentBlockId * BLOCK_DATA_SIZE + packetIndex * BLOCK_PART_DATA_SIZE) / (imgArrayLen/2)) * 100)}%`);
+            sendcmd("0065" + packets[packetIndex]);
+        }
+    }
+
+    function bleNotificationHandler(event) {
+        const hex = bytesToHex(event.target.value.buffer);
+        const cmd = hex.substring(0,4), payload = hex.substring(4);
+
+        if (cmd === "00C6") {
+            currentBlockId = parseInt(payload.substring(18,20), 16);
+            sendcmd("0002");
+            setTimeout(() => sendBlockData(currentBlockId), 50);
+        } else if (cmd === "00C4") {
+            setTimeout(sendNextPart, 100);
+        } else if (cmd === "00C5") {
+            packetIndex++;
+            sendNextPart();
+        } else if (cmd === "00C7") {
+            setStatus("Upload Completato!");
+            sendcmd("0003");
+        }
+    }
+</script>
+</body>
+</html>
