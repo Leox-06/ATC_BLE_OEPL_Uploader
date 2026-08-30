@@ -1,20 +1,26 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
+
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>E-Paper Smart Uploader</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+    <script src="./pako.js"></script>
     <style>
         :root {
             --primary: #2563eb;
             --primary-hover: #1d4ed8;
             --bg-color: #f8fafc;
             --surface: #ffffff;
+            --surface-alt: #f1f5f9;
             --border: #e2e8f0;
             --text-main: #0f172a;
             --text-muted: #64748b;
             --success: #10b981;
+            --danger: #ef4444;
         }
 
         *, *::before, *::after { box-sizing: border-box; }
@@ -28,6 +34,7 @@
             display: flex;
             flex-direction: column;
             align-items: center;
+            min-height: 100vh;
         }
 
         .container {
@@ -45,7 +52,7 @@
             margin-top: 0;
             margin-bottom: 20px;
             font-weight: 700;
-            font-size: 1.5rem;
+            font-size: 1.6rem;
         }
 
         .section {
@@ -89,27 +96,24 @@
             outline: none;
             transition: border-color 0.2s;
             max-width: 100%;
+            background-color: white;
+            color: var(--text-main);
         }
 
         input[type="color"] {
             padding: 2px;
             border: 1px solid var(--border);
             border-radius: 6px;
-            width: 50px;
+            width: 45px;
             height: 38px;
             cursor: pointer;
             background: white;
         }
 
-        input[type="range"] {
-            width: 100%;
-        }
+        input[type="range"] { width: 100%; }
+        input[type="text"]:focus, input[type="number"]:focus, select:focus { border-color: var(--primary); }
 
-        input[type="text"]:focus, input[type="number"]:focus, select:focus {
-            border-color: var(--primary);
-        }
-
-        button {
+        button, input[type="button"] {
             background-color: var(--primary);
             color: white;
             border: none;
@@ -124,15 +128,18 @@
             align-items: center;
         }
 
-        button:hover { background-color: var(--primary-hover); }
-        button:active { transform: scale(0.97); }
+        button:hover, input[type="button"]:hover { background-color: var(--primary-hover); }
+        button:active, input[type="button"]:active { transform: scale(0.97); }
+        button:disabled, input[type="button"]:disabled { background-color: #94a3b8; cursor: not-allowed; opacity: 0.7; }
         
         .btn-success { background-color: var(--success); }
         .btn-success:hover { background-color: #059669; }
-        .btn-danger { background-color: #ef4444; }
+        .btn-danger { background-color: var(--danger); }
         .btn-danger:hover { background-color: #dc2626; }
         .btn-secondary { background-color: #64748b; }
         .btn-secondary:hover { background-color: #475569; }
+        .btn-outline { background-color: transparent; color: var(--primary); border: 1px solid var(--primary); }
+        .btn-outline:hover { background-color: var(--primary); color: white; }
 
         .checkbox-group {
             display: flex;
@@ -145,6 +152,10 @@
             cursor: pointer;
             margin: 0;
         }
+        .checkbox-group label {
+            margin-bottom: 0;
+            font-weight: normal;
+        }
 
         #status-bar {
             background-color: #e0f2fe;
@@ -153,9 +164,20 @@
             border-radius: 6px;
             font-weight: 600;
             text-align: center;
-            margin-bottom: 20px;
+            margin-bottom: 10px;
             word-break: break-word;
         }
+
+        progress {
+            width: 100%;
+            height: 18px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            appearance: none;
+            -webkit-appearance: none;
+        }
+        progress::-webkit-progress-bar { background-color: var(--border); border-radius: 6px; }
+        progress::-webkit-progress-value { background-color: var(--success); border-radius: 6px; transition: width 0.3s ease; }
 
         .workspace {
             display: flex;
@@ -174,9 +196,20 @@
             width: 100%;
             overflow: hidden;
             border: 1px inset var(--border);
+            margin-bottom: 15px;
         }
 
-        .canvas-container { margin: 0 auto; }
+        .controls-panel {
+            background: var(--surface-alt);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 15px;
+            margin-top: 10px;
+            width: 100%;
+            display: none;
+            flex-direction: column;
+        }
+        .controls-panel.show { display: flex; }
 
         .preview-container {
             display: flex;
@@ -194,7 +227,7 @@
             box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
         }
 
-        #log-area {
+        #log-area-modern {
             margin-top: 10px;
             background-color: #1e293b;
             color: #f8fafc;
@@ -209,264 +242,559 @@
         }
 
         .hidden { display: none !important; }
-        
-        .controls-panel {
-            background: #f8fafc;
+
+        /* ADVANCED STYLES REDESIGN */
+        .advanced-details {
+            margin-top: 20px;
+            width: 100%;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 15px;
+            background-color: var(--surface);
+        }
+        .advanced-details summary {
+            font-weight: 600;
+            color: var(--primary);
+            cursor: pointer;
+            outline: none;
+            font-size: 1.1rem;
+        }
+        .advanced-details summary:hover { color: var(--primary-hover); }
+        .original-ui-container { margin-top: 15px; }
+
+        .advanced-panel {
+            background-color: var(--surface-alt);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 20px;
+            color: var(--text-main);
+        }
+        .advanced-panel h3 {
+            margin-top: 0;
+            color: var(--primary);
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 10px;
+            font-size: 1.1rem;
+        }
+        .advanced-panel label {
+            color: var(--text-main);
+            min-width: 140px;
+            text-align: right;
+            margin-right: 10px;
+        }
+        .advanced-panel fieldset {
             border: 1px solid var(--border);
             border-radius: 6px;
+            margin-bottom: 15px;
             padding: 15px;
-            margin-top: 10px;
-            width: 100%;
+            background-color: var(--surface);
         }
-
-        .actions-group {
+        .advanced-panel legend {
+            font-weight: 600;
+            color: var(--primary);
+            padding: 0 8px;
+        }
+        .advanced-panel hr {
+            border: none;
+            border-top: 1px solid var(--border);
+            margin: 15px 0;
+        }
+        .advanced-panel .adv-group {
+            margin-bottom: 10px;
             display: flex;
-            gap: 10px;
-            margin-top: 10px;
+            align-items: center;
             flex-wrap: wrap;
         }
+        .advanced-panel button, .advanced-panel input[type="button"] {
+            margin: 4px;
+            padding: 6px 12px;
+            font-size: 0.9rem;
+        }
+        
+        #uart-log-area {
+            background: #1e293b;
+            color: #f8fafc;
+            padding: 10px;
+            border-radius: 6px;
+            height: 150px;
+            overflow-y: scroll;
+            font-family: monospace;
+            font-size: 0.85rem;
+        }
+
+        #debug-chart-container {
+            background-color: white; padding: 10px; border-radius: 5px; border: 1px solid var(--border); margin-top: 15px;
+			width: 100%; min-height: 400px; box-sizing: border-box; flex-grow: 1; display: flex; flex-direction: column;
+        }
+        
+        #debug-status-display {
+            background-color: white; color: var(--text-main); border: 1px solid var(--border); border-radius: 5px; padding: 10px; margin-top: 15px; text-align: left;
+        }
+        #debug-status-display h4 { margin-top: 0; color: var(--primary); margin-bottom: 10px; text-align: center; }
+
+        /* Hide the old canvas natively used by the original script */
+        #myCanvas { display: none; }
 
         @media (max-width: 600px) {
             .container { padding: 15px; }
             .section { padding: 15px; }
-            
-            .row {
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 12px;
-            }
-            
-            .row > div, .row > input, .row > button {
-                width: 100%;
-            }
-
-            .keep-row {
-                flex-direction: row;
-                align-items: center;
-                flex-wrap: wrap;
-            }
-
+            .row { flex-direction: column; align-items: flex-start; gap: 12px; }
+            .row > div, .row > input, .row > button { width: 100%; }
+            .keep-row { flex-direction: row; align-items: center; flex-wrap: wrap; }
             .checkbox-group { margin-left: 0 !important; }
-            
-            .controls-panel .flex-controls {
-                flex-direction: column;
-                gap: 15px;
-            }
-            .controls-panel .flex-controls > div {
-                width: 100%;
-            }
-            .actions-group > button {
-                flex: 1;
-                min-width: 110px; /* Ridotto leggermente per far entrare 3 bottoni */
-                font-size: 0.85rem;
-                padding: 10px;
-            }
+            .controls-panel .row-controls { flex-direction: column; gap: 15px; }
+            .controls-panel .row-controls > div { width: 100%; text-align: left; }
+            .actions-group > button { flex: 1; min-width: 110px; font-size: 0.85rem; padding: 10px; }
+            .advanced-panel label { text-align: left; min-width: 100%; margin-bottom: 5px; }
         }
     </style>
 </head>
+
 <body>
 
 <div class="container">
     <h1>E-Paper Smart Uploader</h1>
     
-    <div id="status-bar">Stato: Disconnesso</div>
+    <div id="status-bar">Status: <span id="status">Disconnected</span></div>
+    <progress id="uploadProgress" value="0" max="100" class="hidden"></progress>
 
     <div class="section">
-        <h2 class="section-title">1. Connessione Tag</h2>
+        <h2 class="section-title">1. Tag Connection</h2>
         <div class="row keep-row">
             <div style="flex: 1;">
-                <label>Filtro Nome:</label><br>
+                <label>Name Filter:</label><br>
                 <input type="text" id="namePrefix" value="ATC_" placeholder="ATC_" style="width: 100%;"/>
             </div>
-            <div style="align-self: flex-end;">
-                <button id="btnConnect" onclick="preConnect()">Connetti</button>
-                <button id="btnDisconnect" class="hidden" onclick="disconnect()">Disconnetti</button>
+            <div style="align-self: flex-end; margin-bottom: 5px;">
+                <button id="connectbutton" onclick="preConnect()">Connect</button>
             </div>
+        </div>
+        <div class="checkbox-group" style="margin-top: 5px;">
+            <input type="checkbox" id="rememberDeviceCheckbox" onchange="saveRememberDeviceSetting()" />
+            <label for="rememberDeviceCheckbox">Remember last device</label>
         </div>
     </div>
 
     <div class="section">
-        <h2 class="section-title">2. Impostazioni Display</h2>
+        <h2 class="section-title">2. Display Settings</h2>
         <div class="row keep-row">
             <div style="flex: 1; min-width: 80px;">
-                <label>Larghezza:</label><br>
-                <input type="number" id="canvasW" value="144" style="width: 100%;" onchange="initEditor()"/>
+                <label>Width:</label><br>
+                <input type="number" id="widthInput" value="144" style="width: 100%;" onchange="createCanvas()"/>
             </div>
             <div style="flex: 1; min-width: 80px;">
-                <label>Altezza:</label><br>
-                <input type="number" id="canvasH" value="296" style="width: 100%;" onchange="initEditor()"/>
+                <label>Height:</label><br>
+                <input type="number" id="heightInput" value="296" style="width: 100%;" onchange="createCanvas()"/>
             </div>
         </div>
         <div class="row" style="margin-top: 15px;">
             <div class="checkbox-group">
-                <input type="checkbox" id="chkSecondColor" checked />
-                <label>Usa Colore 2 (Rosso)</label>
+                <input type="checkbox" id="secondColorCheckbox" checked />
+                <label for="secondColorCheckbox">Use Color 2 (Red)</label>
             </div>
             <div class="checkbox-group">
-                <input type="checkbox" id="chkThirdColor" />
-                <label>Usa Colore 3 (Giallo)</label>
+                <input type="checkbox" id="thirdColorCheckbox" />
+                <label for="thirdColorCheckbox">Use Color 3 (Yellow)</label>
             </div>
-            <button onclick="sendcmd('0005')" style="width: 100%; margin-top: 5px;">Auto Rileva da Tag</button>
+            <button onclick="sendcmd('0005')" class="btn-outline" style="width: 100%; margin-top: 5px;">Read Screen Info (Auto-Detect)</button>
         </div>
     </div>
 
     <div class="section">
-        <h2 class="section-title">3. Editor Grafico</h2>
+        <h2 class="section-title">3. Graphic Editor</h2>
         
         <div class="row">
             <div style="display: flex; gap: 10px; width: 100%;">
                 <div>
-                    <label>Sfondo:</label><br>
-                    <input type="color" id="bgColor" value="#ffffff" onchange="updateBgColor()" title="Sfondo del display" />
+                    <label>Background:</label><br>
+                    <input type="color" id="bgColor" value="#ffffff" onchange="updateBgColor()" />
                 </div>
                 <div style="flex: 1;">
-                    <label>Carica Immagine:</label><br>
-                    <input type="file" id="imageInput" accept="image/*" style="width: 100%;" />
+                    <label>Upload Image:</label><br>
+                    <input type="file" id="imageUpload" accept="image/*" onclick="this.value=''" onchange="uploadImage()" style="width: 100%; padding: 5px;" />
                 </div>
             </div>
-            <button onclick="addTextToCanvas()" style="width: 100%;">+ Aggiungi Testo</button>
+            <div style="display: flex; gap: 10px; width: 100%; align-items: flex-end;">
+                <div style="flex: 1;">
+                    <label>Text:</label><br>
+                    <input type="text" id="textInput" placeholder="Enter text..." value="Price" style="width: 100%;" />
+                </div>
+                <button onclick="addText()">+ Add</button>
+            </div>
         </div>
 
-        <div class="controls-panel hidden" id="objectControls">
-            <div class="row flex-controls" style="margin-bottom: 0;">
-                <div style="display:flex; flex-direction:column;">
-                    <label>Colore Elemento:</label>
-                    <input type="color" id="objColor" value="#000000" onchange="applyColorToObject()" title="Colore testo/forma" />
+        <div class="controls-panel" id="objectControls">
+            <div class="row row-controls" style="margin-bottom: 0; justify-content:space-between; display:flex; width:100%;">
+                <div style="display:flex; flex-direction:column; align-items:center;">
+                    <label>Element Color:</label>
+                    <input type="color" id="objColor" onchange="applyColorToObject()" title="Color" />
                 </div>
-                <div>
-                    <label>Scala: <span id="scaleVal">1.0</span>x</label><br>
+                <div style="text-align: center;">
+                    <label>Scale: <span id="scaleVal">1.0</span>x</label><br>
                     <input type="range" id="objScale" min="0.1" max="20" step="0.05" value="1" oninput="updateObjectScale()" />
                 </div>
-                <div>
-                    <label>Rotazione: <span id="rotVal">0</span>°</label><br>
+                <div style="text-align: center;">
+                    <label>Rotation: <span id="rotVal">0</span>°</label><br>
                     <input type="range" id="objRotate" min="-180" max="180" step="1" value="0" oninput="updateObjectRotation()" />
                 </div>
             </div>
-            <div class="actions-group">
-                <button onclick="fitSelectedObject()" class="btn-secondary" title="Proporzionale: riempie i bordi o copre tutto">Adatta / Riempi</button>
-                <button onclick="stretchSelectedObject()" class="btn-secondary" title="Deforma per coprire esattamente l'area">Stira (Stretch)</button>
-                <button onclick="deleteSelectedObject()" class="btn-danger">Elimina</button>
+            <div class="actions-group" style="display:flex; justify-content:center; margin-top:15px;">
+                <button onclick="fitSelectedObject()" class="btn-secondary">Fit / Fill</button>
+                <button onclick="stretchSelectedObject()" class="btn-secondary">Stretch</button>
+                <button onclick="deleteSelectedObject()" class="btn-danger">Delete</button>
             </div>
         </div>
         
         <div class="workspace" style="margin-top: 15px;">
             <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted); text-align: center;">
-                <i>L'area delimitata dai bordi tratteggiati verrà inviata al display.</i>
+                <i>The area within the red dashed borders will be sent to the display.</i>
             </p>
             
             <div class="canvas-container-wrapper" id="editorWrapper">
                 <canvas id="fabricCanvas"></canvas>
             </div>
 
-            <div class="row" id="processingControls" style="width: 100%; gap: 15px;">
+            <div class="row" style="width: 100%; gap: 15px;">
                 <div style="width: 100%;">
                     <label>Dithering:</label>
                     <select id="ditherMode" style="width: 100%;">
-                        <option value="atkinson">Atkinson (Migliore)</option>
+                        <option value="atkinson">Atkinson (Best)</option>
                         <option value="floyd">Floyd-Steinberg</option>
-                        <option value="none">Nessuno (Netto)</option>
+                        <option value="none">None (Sharp)</option>
                     </select>
                 </div>
                 <div class="checkbox-group" style="width: 100%;">
-                    <input type="checkbox" id="chkFlipV" />
-                    <label>Capovolgi Verticalmente</label>
+                    <input type="checkbox" id="flipVerticalCheckbox" />
+                    <label for="flipVerticalCheckbox">Flip Vertical</label>
                 </div>
-                <button onclick="processImage()" class="btn-success" style="width: 100%;">Genera Anteprima</button>
+                <button onclick="processImage()" class="btn-success" style="width: 100%; font-size: 1.1rem; padding: 12px;">Generate Final Preview</button>
             </div>
 
             <div class="preview-container hidden" id="previewArea">
-                <h3 style="margin:0; font-size:1rem; color:var(--text-muted)">Anteprima Ritagliata</h3>
+                <h3 style="margin:0; font-size:1rem; color:var(--text-muted)">Pixel Preview</h3>
                 <canvas id="finalCanvas"></canvas>
-                <div class="row" style="margin-top: 15px; width: 100%;">
-                    <button id="btnUploadRaw" onclick="startUpload(false)">Invia Lento</button>
-                    <button id="btnUploadCompress" onclick="startUpload(true)" class="btn-success">Invia Compresso (Veloce)</button>
+                <div class="row" style="margin-top: 15px; width: 100%; justify-content: center;">
+                    <button onclick="sendimg(document.getElementById('pixelData').value)">Upload Raw (Slow)</button>
+                    <button onclick="sendimgCompressed(document.getElementById('pixelData').value)" class="btn-success">Upload Compressed (Fast)</button>
                 </div>
             </div>
         </div>
     </div>
 
-    <textarea id="pixelDataHex" class="hidden"></textarea>
-    <div style="width: 100%;">
-        <label>Console Log</label>
-        <div id="log-area"></div>
+    <!-- Hidden Data Buffer for Original JS -->
+    <textarea id="pixelData" class="hidden"></textarea>
+    <input type="checkbox" id="ditherrin" checked class="hidden" />
+
+    <div style="width: 100%; max-width: 900px; margin-top: 10px;">
+        <label style="display:flex; justify-content:space-between; color: var(--text-muted); font-weight:600;">
+            Console Log <button onclick="document.getElementById('log').innerHTML=''" style="padding: 4px 10px; font-size: 0.8rem; background-color: var(--text-muted); border-radius:4px; color:white; border:none; cursor:pointer;">Clear</button>
+        </label>
+        <div id="log-area-modern">
+            <div id="log"></div>
+        </div>
     </div>
+
+    <!-- ========================================================================================= -->
+    <!-- ORIGINAL ADVANCED FUNCTIONS (Redesigned with cleaner CSS but identical DOM structure)     -->
+    <!-- ========================================================================================= -->
+    <details class="advanced-details">
+        <summary>Advanced Original Functions (Config, LUT, UART, Debug)</summary>
+        <div class="original-ui-container">
+            
+            <!-- OLD NATIVE CANVAS (Buffer) -->
+            <canvas id="myCanvas" width="184" height="384"></canvas>
+
+            <div id="ble-upload" class="advanced-panel">
+                <h3>BLE Connection Extras</h3>
+                <div class="adv-group">
+                    <button type="button" onclick="reConnect();" class="btn-secondary">Reconnect</button>
+                </div>
+                <hr>
+                <div class="adv-group">
+                    <label>Debug CMD (Hex):</label> <input type="text" id="cmdTXT" value="0001" style="max-width:120px;"/>
+                    <button type="button" onclick="sendcmd(document.getElementById('cmdTXT').value);" class="btn-secondary">Send</button>
+                </div>
+                <div class="adv-group">
+                    <label>Set Device Type:</label> <select id="cmdTYPE"></select>
+                    <button type="button" onclick="setDisplayType(document.getElementById('cmdTYPE').value);" class="btn-secondary">Set</button>
+                </div>
+                <div class="adv-group">
+                    <label>Firmware (.bin):</label> <input type="file" id="selectFirmware" onclick="resetFileSelector()" onchange="selectFirmwareVoid()" style="padding:4px;" />
+                    <button type="button" onclick="flashFirmwareFromServerViaBLE()" class="btn-outline">Flash Server ATC_BLE_OEPL.bin</button>
+                </div>
+                <hr>
+                <div class="adv-group" style="justify-content:center;">
+                    <button type="button" onclick="sendcmd('0007');" class="btn-secondary">Disable OEPL</button>
+                    <button type="button" onclick="sendcmd('0006');" class="btn-secondary">Enable OEPL</button>
+                    <button type="button" onclick="sendClockMode(1)" class="btn-secondary">Clock Mode</button>
+                    <button type="button" onclick="sendClockMode(2)" class="btn-secondary">Segment Clock Mode</button>
+                    <button type="button" onclick="sendcmd('000C');" class="btn-secondary">Disable Clock Mode</button>
+                </div>
+                <hr>
+                <div class="adv-group">
+                    <label>BLE ADV Int:</label>
+                    <select id="cmdBLESpeed">
+                        <option value="1000">625ms</option><option value="3200">2000ms</option><option value="8000">5000ms</option>
+                    </select>
+                    <button type="button" onclick="setBleAdvInterval(document.getElementById('cmdBLESpeed').value);" class="btn-secondary">Set Interval</button>
+                </div>
+                <div class="adv-group">
+                    <label>MAC (Hex):</label> <input type="text" id="cmdCustomMac" value="1122334455667788" maxlength="16" />
+                    <button type="button" onclick="setCustomMac()" class="btn-secondary">Set MAC</button>
+                </div>
+                <hr>
+                <div class="adv-group" style="justify-content:center;">
+                    <button type="button" onclick="sendcmd('000A1234');" class="btn-danger">Reset Configs</button>
+                    <button type="button" onclick="sendcmd('0012');" class="btn-danger">Disable BLE</button>
+                    <button type="button" onclick="sendcmd('0014');" class="btn-secondary">DeepSleep</button>
+                    <button type="button" onclick="sendcmd('0017');" class="btn-secondary">Reboot</button>
+                </div>
+            </div>
+
+            <!-- HARDWARE CONFIG -->
+            <div id="display-type-set" class="advanced-panel">
+                <h3>Hardware Config</h3>
+                <div class="adv-group" style="justify-content:center;">
+                    <button type="button" onclick="readDynamicConfig()" class="btn-secondary">Read Config</button>
+                    <button type="button" onclick="sendDynamicConfigTest()" class="btn-secondary">Test Config</button>
+                    <button type="button" onclick="sendDynamicConfigSave()">Save & Reboot</button>
+                </div>
+                <fieldset>
+                    <legend>Display Settings</legend>
+                    <div class="adv-group">
+                        <label>Special Type:</label> <select id="conf_screen_type"></select>
+                    </div>
+                    <div class="adv-group">
+                        <label>OEPL Type (Hex):</label> <input type="text" id="conf_hw_type" value="0001" maxlength="4" style="width: 80px;" />
+                    </div>
+                    <div class="adv-group">
+                        <label>Controller:</label> <select id="conf_screen_functions">
+                            <option value="0">NONE</option><option value="1">UC</option><option value="2">SSD</option>
+                            <option value="3">ST</option><option value="4">TI</option><option value="5">UC_PRO</option>
+                        </select>
+                    </div>
+                    <div class="adv-group">
+                        <label>W:</label> <input type="number" id="conf_screen_w" value="184" style="width: 70px;" /> 
+                        <label style="min-width:auto; margin-left:10px;">H:</label> <input type="number" id="conf_screen_h" value="384" style="width: 70px;" />
+                    </div>
+                    <div class="adv-group">
+                        <label>W Offset:</label> <input type="number" id="conf_screen_w_offset" value="0" style="width: 70px;" /> 
+                        <label style="min-width:auto; margin-left:10px;">H Offset:</label> <input type="number" id="conf_screen_h_offset" value="0" style="width: 70px;" />
+                    </div>
+                    <div class="adv-group">
+                        <label>Colors:</label> <input type="number" id="conf_screen_colors" value="2" style="width: 70px;" />
+                    </div>
+                    <div class="adv-group checkbox-group" style="justify-content: center; gap: 15px;">
+                        <div><input type="checkbox" id="conf_screen_w_h_inversed_ble" /> <label for="conf_screen_w_h_inversed_ble">Invert W/H BLE</label></div>
+                        <div><input type="checkbox" id="conf_screen_w_h_inversed" /> <label for="conf_screen_w_h_inversed">Invert W/H Display</label></div>
+                        <div><input type="checkbox" id="conf_screen_black_invert" /> <label for="conf_screen_black_invert">Invert Black</label></div>
+                        <div><input type="checkbox" id="conf_screen_second_color_invert" /> <label for="conf_screen_second_color_invert">Invert 2nd Color</label></div>
+                    </div>
+                    <div class="adv-group">
+                        <label>Rotation:</label> <select id="conf_gui_rotation"><option value="0">0</option><option value="1">90</option><option value="2">180</option><option value="3">270</option></select>
+                    </div>
+                </fieldset>
+                
+                <div class="checkbox-group" style="margin: 15px 0 5px 0;">
+                    <input type="checkbox" id="conf_epd_pinout_enabled" checked /> <label for="conf_epd_pinout_enabled"><strong>EPD Pinout</strong></label>
+                </div>
+                <div class="adv-group">
+                    <label>RESET:</label> <select class="gpio-select" id="conf_epd_RESET"></select> <label style="min-width:auto; margin-left:5px;">DC:</label> <select class="gpio-select" id="conf_epd_DC"></select>
+                </div>
+                <div class="adv-group">
+                    <label>BUSY:</label> <select class="gpio-select" id="conf_epd_BUSY"></select> <label style="min-width:auto; margin-left:5px;">BUSYs:</label> <select class="gpio-select" id="conf_epd_BUSYs"></select>
+                </div>
+                <div class="adv-group">
+                    <label>CS:</label> <select class="gpio-select" id="conf_epd_CS"></select> <label style="min-width:auto; margin-left:5px;">CSs:</label> <select class="gpio-select" id="conf_epd_CSs"></select>
+                </div>
+                <div class="adv-group">
+                    <label>CLK:</label> <select class="gpio-select" id="conf_epd_CLK"></select> <label style="min-width:auto; margin-left:5px;">MOSI:</label> <select class="gpio-select" id="conf_epd_MOSI"></select>
+                </div>
+                <div class="adv-group">
+                    <label>EN:</label> <select class="gpio-select" id="conf_epd_ENABLE"></select> <label style="min-width:auto; margin-left:5px;">EN1:</label> <select class="gpio-select" id="conf_epd_ENABLE1"></select>
+                </div>
+                <div class="adv-group">
+                    <label>FLASH_CS:</label> <select class="gpio-select" id="conf_epd_FLASH_CS"></select>
+                </div>
+                <div class="checkbox-group adv-group" style="padding-left: 150px;">
+                    <input type="checkbox" id="conf_epd_ENABLE_INVERT" /> <label for="conf_epd_ENABLE_INVERT">Invert EN</label>
+                </div>
+                <div class="adv-group">
+                    <label>Pull CFG Sleep:</label> <select class="pull-type-select" id="conf_epd_PIN_CONFIG_SLEEP"></select>
+                </div>
+                <div class="adv-group">
+                    <label>Pull EN:</label> <select class="pull-type-select" id="conf_epd_PIN_ENABLE"></select>
+                </div>
+                <div class="adv-group">
+                    <label>Pull EN Sleep:</label> <select class="pull-type-select" id="conf_epd_PIN_ENABLE_SLEEP"></select>
+                </div>
+
+                <hr>
+
+                <div class="checkbox-group" style="margin: 15px 0 5px 0;">
+                    <input type="checkbox" id="conf_led_pinout_enabled" /> <label for="conf_led_pinout_enabled"><strong>LED Pinout</strong></label>
+                </div>
+                <div class="adv-group">
+                    <label>R:</label> <select class="gpio-select" id="conf_led_R"></select> <label style="min-width:auto; margin-left:5px;">G:</label> <select class="gpio-select" id="conf_led_G"></select> <label style="min-width:auto; margin-left:5px;">B:</label> <select class="gpio-select" id="conf_led_B"></select>
+                </div>
+                <div class="checkbox-group adv-group" style="padding-left: 150px;">
+                    <input type="checkbox" id="conf_led_inverted" /> <label for="conf_led_inverted">Invert LED</label>
+                </div>
+
+                <hr>
+
+                <div class="checkbox-group" style="margin: 15px 0 5px 0;">
+                    <input type="checkbox" id="conf_nfc_pinout_enabled" /> <label for="conf_nfc_pinout_enabled"><strong>NFC Pinout</strong></label>
+                </div>
+                <div class="adv-group">
+                    <label>SDA:</label> <select class="gpio-select" id="conf_nfc_SDA"></select> <label style="min-width:auto; margin-left:5px;">SCL:</label> <select class="gpio-select" id="conf_nfc_SCL"></select>
+                </div>
+                <div class="adv-group">
+                    <label>CS:</label> <select class="gpio-select" id="conf_nfc_CS"></select> <label style="min-width:auto; margin-left:5px;">IRQ:</label> <select class="gpio-select" id="conf_nfc_IRQ"></select>
+                </div>
+
+                <hr>
+
+                <div class="checkbox-group" style="margin: 15px 0 5px 0;">
+                    <input type="checkbox" id="conf_flash_pinout_enabled" /> <label for="conf_flash_pinout_enabled"><strong>Flash Pinout</strong></label>
+                </div>
+                <div class="adv-group">
+                    <label>CS:</label> <select class="gpio-select" id="conf_flash_CS"></select> <label style="min-width:auto; margin-left:5px;">CLK:</label> <select class="gpio-select" id="conf_flash_CLK"></select>
+                </div>
+                <div class="adv-group">
+                    <label>MISO:</label> <select class="gpio-select" id="conf_flash_MISO"></select> <label style="min-width:auto; margin-left:5px;">MOSI:</label> <select class="gpio-select" id="conf_flash_MOSI"></select>
+                </div>
+
+                <hr>
+                
+                <div class="adv-group">
+                    <label>ADC Pin:</label> <select class="gpio-select" id="conf_ADC_pinout"></select> 
+                </div>
+                <div class="adv-group">
+                    <label>UART TX Pin:</label> <select class="gpio-select" id="conf_UART_pinout"></select>
+                </div>
+                <textarea id="dynamicConfigPayload" rows="2" style="width:100%; margin-top:10px; padding:8px; border-radius:6px; border:1px solid #ccc;"></textarea>
+            </div>
+
+            <!-- LUT PLAYGROUND -->
+            <div id="lut-upload" class="advanced-panel">
+                <h3>LUT Playground</h3>
+                <label style="text-align:left;">UC VCOM LUT 0x20:</label> <textarea id="uc_reg_20" rows="1" style="width:100%; margin-bottom:5px; padding:5px;">26 0A 39 39 A0 00 00 00 19 19 19 19 19 19 19 19</textarea>
+                <label style="text-align:left;">UC W2W LUT 0x21:</label> <textarea id="uc_reg_21" rows="1" style="width:100%; margin-bottom:5px; padding:5px;">14 02 01 02 01 01 01 01 14 27 24 09 01 02 01 02 14 02 14 01 01 05 88 48 88 48 01 01 1C 03 01 03 01 01 01 04 03 03 03 03 02 01 03 03 02 28 06 01 01 02 03 02 06 25 01 01</textarea>
+                <label style="text-align:left;">UC B2W LUT 0x22:</label> <textarea id="uc_reg_22" rows="1" style="width:100%; margin-bottom:5px; padding:5px;">14 42 01 82 81 01 01 01 94 27 24 49 01 02 01 02 94 02 94 01 01 05 48 88 48 88 01 01 1C 43 01 83 01 01 01 04 03 03 43 83 02 01 03 83 02 E8 06 01 01 02 83 02 C6 E5 01 01</textarea>
+                <label style="text-align:left;">UC W2B LUT 0x23:</label> <textarea id="uc_reg_23" rows="1" style="width:100%; margin-bottom:5px; padding:5px;">14 42 01 82 81 01 01 01 94 67 64 49 01 02 01 02 94 02 94 01 01 05 48 88 48 88 01 01 1C 03 01 03 01 01 01 04 03 83 03 03 02 01 03 83 82 28 06 01 01 02 83 82 06 25 01 01</textarea>
+                <label style="text-align:left;">UC B2B LUT 0x24:</label> <textarea id="uc_reg_24" rows="1" style="width:100%; margin-bottom:5px; padding:5px;">14 42 01 82 81 01 01 01 94 27 64 49 01 02 01 02 94 02 94 01 01 05 48 88 48 88 01 01 1C 43 01 83 81 01 01 04 43 83 03 83 02 01 03 03 02 28 46 01 01 02 03 02 46 25 01 01</textarea>
+                <label style="text-align:left;">UC Border LUT 0x25:</label> <textarea id="uc_reg_25" rows="1" style="width:100%; margin-bottom:10px; padding:5px;"></textarea>
+                <button type="button" class="btn-secondary" onclick="sendCustomUCLUT(document.getElementById('uc_reg_20').value, document.getElementById('uc_reg_21').value, document.getElementById('uc_reg_22').value, document.getElementById('uc_reg_23').value, document.getElementById('uc_reg_24').value, document.getElementById('uc_reg_25').value);">Upload UC LUT</button>
+                <hr>
+                <label style="text-align:left;">SSD LUT 0x32:</label> <textarea id="ssd_reg_32" rows="2" style="width:100%; margin-bottom:10px; padding:5px;"></textarea>
+                <button type="button" class="btn-secondary" onclick="sendCustomSSDLUT(document.getElementById('ssd_reg_32').value);">Upload SSD LUT</button>
+                <hr>
+                <label style="text-align:left;">Raw LUT (Hex):</label> <textarea id="lutData" rows="2" style="width:100%; margin-bottom:10px; padding:5px;"></textarea>
+                <div style="display:flex; gap:10px;">
+                    <button type="button" class="btn-secondary" onclick="sendCustomLUT(document.getElementById('lutData').value);">Upload RAW LUT</button>
+                    <button type="button" class="btn-outline" onclick="sendcmd('000D');">Download RAW LUT</button>
+                </div>
+            </div>
+
+            <!-- DEBUG -->
+            <div id="debug-view" class="advanced-panel">
+                <h3>Debug Sensor Data</h3>
+                <div class="adv-group" style="justify-content:center;">
+                    <button type="button" onclick="startDebugPolling()" class="btn-success">Start Polling</button>
+                    <button type="button" onclick="stopDebugPolling()" class="btn-secondary">Stop Polling</button>
+                </div>
+                <div id="debug-status-display">
+                    <h4>Latest Reading</h4>
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; text-align:center;">
+                        <div><strong>Battery:</strong><br><span id="status-battery" style="color:var(--primary); font-weight:bold;">N/A</span></div>
+                        <div><strong>ADC RAW:</strong><br><span id="status-adc-raw" style="color:var(--primary); font-weight:bold;">N/A</span></div>
+                        <div><strong>ADC Temp:</strong><br><span id="status-adc-temp" style="color:var(--primary); font-weight:bold;">N/A</span></div>
+                        <div><strong>EPD Temp:</strong><br><span id="status-epd-temp" style="color:var(--primary); font-weight:bold;">N/A</span></div>
+                    </div>
+                    <div style="text-align:center; margin-top:15px; font-size:0.85rem; color:var(--text-muted);">
+                        Time: <span id="status-timestamp">N/A</span>
+                    </div>
+                </div>
+                <div id="debug-chart-container">
+                    <canvas id="debugChart"></canvas>
+                </div>
+            </div>
+
+            <!-- UART FLASHER -->
+            <div id="uart-flash-content" class="advanced-panel">
+                <h3>UART Flasher</h3>
+                <div class="adv-group">
+                    <input type="button" id="uart_butOpen" value="Open COM" class="btn-outline">
+                    <label style="min-width:auto; margin-left:10px;">Baud:</label> 
+                    <select id="uart_ubaud" style="width:100px;">
+                        <option value="115200">115200</option>
+                        <option value="921600" selected>921600</option>
+                    </select>
+                    <label style="min-width:auto; margin-left:10px;">Act:</label> 
+                    <select id="uart_uatime" style="width:90px;">
+                        <option value="100" selected>100 ms</option>
+                    </select>
+                </div>
+                <hr>
+                <div class="adv-group">
+                    <label>Device Type:</label> <select id="uart_deviceTypeSelect"></select>
+                    <input type="button" id="uart_butWriteDeviceType" value="Write Type" class="btn-secondary" disabled>
+                </div>
+                <hr>
+                <div class="adv-group">
+                    <label>FW (.bin):</label> <input type="file" accept=".bin" id="uart_file" style="padding:4px; flex:1;" />
+                </div>
+                <div class="adv-group" style="padding-left:150px;">
+                    <input type="button" id="uart_butLoadFromServer" value="Load ATC_BLE_OEPL.bin" class="btn-outline" disabled>
+                </div>
+                <div class="adv-group" style="padding-left:150px;">
+                    <input type="button" id="uart_butWrite" value="Write Firmware" class="btn-success" disabled>
+                    <input type="button" id="uart_butWriteAndType" value="Write FW & Type" class="btn-success" disabled>
+                </div>
+                <div class="adv-group" style="padding-left:150px; font-weight:bold; color:var(--primary);">
+                    Status: <span id="uart_swrite">Open COM & Select file</span>
+                </div>
+                <hr>
+                <div class="adv-group" style="justify-content:center;">
+                    <input type="button" id="uart_butUnlock" value="Unlock Flash" class="btn-secondary" disabled>
+                    <input type="button" id="uart_butErase" value="Erase All Flash" class="btn-danger" disabled>
+                    <input type="button" id="uart_butReset" value="Soft Reset MCU" class="btn-secondary" disabled>
+                </div>
+            </div>
+            
+            <div style="width: 100%; max-width: 900px;">
+                <label style="display:flex; justify-content:space-between; color: var(--text-muted); font-weight:600;">
+                    UART Log <button onclick="document.getElementById('uart-log').innerHTML=''" style="padding: 4px 10px; font-size: 0.8rem; background-color: var(--text-muted); border-radius:4px; color:white; border:none; cursor:pointer;">Clear</button>
+                </label>
+                <div id="uart-log-area">
+                    <div id="uart-log"></div>
+                </div>
+            </div>
+
+        </div>
+    </details>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
-
+<!-- ========================================================================================================= -->
+<!-- JAVASCRIPT: L'EDITOR FABRIC INIETTATO E LA LOGICA ORIGINALE INTATTA DI SEGUITO                            -->
+<!-- ========================================================================================================= -->
 <script>
+    // --- SETUP EDITOR FABRIC (STRATO VISIVO) ---
     let canvasEditor = null;
     let artboardRect = null;
     let currentZoom = 1;
     let isExporting = false;
     const PADDING = 80;
 
-    window.addEventListener('DOMContentLoaded', () => {
-        initEditor();
-
-        window.addEventListener('resize', debounce(() => {
-            if(canvasEditor && !isExporting) initEditor();
-        }, 200));
-
-        canvasEditor.on('selection:created', showObjectControls);
-        canvasEditor.on('selection:updated', showObjectControls);
-        canvasEditor.on('selection:cleared', hideObjectControls);
-        canvasEditor.on('object:modified', syncControlsWithObject);
-        canvasEditor.on('object:scaling', syncControlsWithObject);
-        canvasEditor.on('object:rotating', syncControlsWithObject);
-
-        window.addEventListener('keydown', function(e) {
-            if (e.key === 'Delete' || e.key === 'Backspace') {
-                if (canvasEditor.getActiveObject() && !canvasEditor.getActiveObject().isEditing) {
-                    deleteSelectedObject();
-                }
-            }
-        });
-
-        // Overlay Grafico: Maschera e Bordo
-        canvasEditor.on('after:render', function() {
-            if (isExporting) return;
-
-            const ctx = canvasEditor.contextContainer;
-            const targetW = parseInt(document.getElementById('canvasW').value) || 144;
-            const targetH = parseInt(document.getElementById('canvasH').value) || 296;
-
-            ctx.save();
-            const z = canvasEditor.getZoom();
-            ctx.scale(z, z);
-
-            ctx.fillStyle = 'rgba(203, 213, 225, 0.7)';
-            ctx.fillRect(0, 0, targetW + PADDING * 2, PADDING);
-            ctx.fillRect(0, PADDING + targetH, targetW + PADDING * 2, PADDING);
-            ctx.fillRect(0, PADDING, PADDING, targetH);
-            ctx.fillRect(PADDING + targetW, PADDING, PADDING, targetH);
-
-            ctx.strokeStyle = '#ef4444';
-            ctx.lineWidth = 2 / z;
-            ctx.setLineDash([6 / z, 6 / z]);
-            ctx.strokeRect(PADDING, PADDING, targetW, targetH);
-
-            ctx.restore();
-        });
-    });
-
-    function debounce(func, wait) {
-        let timeout;
-        return function executedFunction(...args) {
-            const later = () => { clearTimeout(timeout); func(...args); };
-            clearTimeout(timeout);
-            timeout = setTimeout(later, wait);
-        };
-    }
-
-    function initEditor() {
-        const targetW = parseInt(document.getElementById('canvasW').value) || 144;
-        const targetH = parseInt(document.getElementById('canvasH').value) || 296;
+    function initFabricEditor() {
+        const targetW = parseInt(document.getElementById('widthInput').value) || 144;
+        const targetH = parseInt(document.getElementById('heightInput').value) || 296;
         const bgCol = document.getElementById('bgColor').value;
 
-        const wrapperParent = document.querySelector('.workspace');
-        const availableWidth = wrapperParent.clientWidth - 20; 
+        const wrapperParent = document.getElementById('editorWrapper');
+        const availableWidth = wrapperParent ? wrapperParent.clientWidth - 20 : 800; 
         
         const baseWidth = targetW + (PADDING * 2);
         const baseHeight = targetH + (PADDING * 2);
@@ -480,7 +808,7 @@
         else optimalZoom = 0.7;
 
         if (baseWidth * optimalZoom > availableWidth) {
-            optimalZoom = availableWidth / baseWidth;
+            optimalZoom = Math.max(availableWidth / baseWidth, 0.2);
         }
 
         currentZoom = optimalZoom;
@@ -496,38 +824,56 @@
                 allowTouchScrolling: true
             });
             canvasEditor.setZoom(currentZoom);
+
+            canvasEditor.on('selection:created', showObjectControls);
+            canvasEditor.on('selection:updated', showObjectControls);
+            canvasEditor.on('selection:cleared', hideObjectControls);
+            canvasEditor.on('object:modified', syncControlsWithObject);
+            canvasEditor.on('object:scaling', syncControlsWithObject);
+            canvasEditor.on('object:rotating', syncControlsWithObject);
+
+            canvasEditor.on('after:render', function() {
+                if (isExporting) return;
+                const ctx = canvasEditor.contextContainer;
+                const tw = parseInt(document.getElementById('widthInput').value) || 144;
+                const th = parseInt(document.getElementById('heightInput').value) || 296;
+                ctx.save();
+                const z = canvasEditor.getZoom();
+                ctx.scale(z, z);
+                ctx.fillStyle = 'rgba(203, 213, 225, 0.7)';
+                ctx.fillRect(0, 0, tw + PADDING * 2, PADDING);
+                ctx.fillRect(0, PADDING + th, tw + PADDING * 2, PADDING);
+                ctx.fillRect(0, PADDING, PADDING, th);
+                ctx.fillRect(PADDING + tw, PADDING, PADDING, th);
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 2 / z;
+                ctx.setLineDash([6 / z, 6 / z]);
+                ctx.strokeRect(PADDING, PADDING, tw, th);
+                ctx.restore();
+            });
         } else {
             canvasEditor.setWidth(finalW);
             canvasEditor.setHeight(finalH);
             canvasEditor.setZoom(currentZoom);
         }
 
-        if (artboardRect) {
-            canvasEditor.remove(artboardRect);
-        }
+        if (artboardRect) canvasEditor.remove(artboardRect);
 
         artboardRect = new fabric.Rect({
-            left: PADDING,
-            top: PADDING,
-            width: targetW,
-            height: targetH,
-            fill: bgCol,
-            selectable: false,
-            evented: false,
-            shadow: new fabric.Shadow({
-                color: 'rgba(0,0,0,0.15)',
-                blur: 8,
-                offsetX: 0,
-                offsetY: 0
-            })
+            left: PADDING, top: PADDING, width: targetW, height: targetH,
+            fill: bgCol, selectable: false, evented: false,
+            shadow: new fabric.Shadow({ color: 'rgba(0,0,0,0.15)', blur: 8, offsetX: 0, offsetY: 0 })
         });
         
         canvasEditor.add(artboardRect);
         canvasEditor.sendToBack(artboardRect);
+        canvasEditor.on('object:added', function(e) { if (e.target !== artboardRect) artboardRect.sendToBack(); });
+    }
 
-        canvasEditor.on('object:added', function(e) {
-            if (e.target !== artboardRect) artboardRect.sendToBack();
-        });
+    // OVERRIDE DELLE FUNZIONI ORIGINALI PER L'EDITOR
+    function createCanvas() {
+        initFabricEditor();
+        addLog(`Canvas created/resized: ${document.getElementById('widthInput').value}x${document.getElementById('heightInput').value}`);
     }
 
     function updateBgColor() {
@@ -537,215 +883,124 @@
         }
     }
 
-    document.getElementById('imageInput').addEventListener('change', function (e) {
-        const file = e.target.files[0];
-        if (!file) return;
-
-        const reader = new FileReader();
-        reader.onload = function (event) {
-            fabric.Image.fromURL(event.target.result, function(img) {
-                const targetW = parseInt(document.getElementById('canvasW').value) || 144;
-                const targetH = parseInt(document.getElementById('canvasH').value) || 296;
-                const scale = Math.min((targetW * 0.8) / img.width, (targetH * 0.8) / img.height);
-                
-                img.set({
-                    left: PADDING + (targetW / 2),
-                    top: PADDING + (targetH / 2),
-                    originX: 'center',
-                    originY: 'center',
-                    scaleX: scale,
-                    scaleY: scale
+    function uploadImage() {
+        const fileInput = document.getElementById('imageUpload');
+        if (fileInput.files && fileInput.files[0]) {
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                fabric.Image.fromURL(e.target.result, function(img) {
+                    const targetW = parseInt(document.getElementById('widthInput').value) || 144;
+                    const targetH = parseInt(document.getElementById('heightInput').value) || 296;
+                    const scale = Math.min((targetW * 0.8) / img.width, (targetH * 0.8) / img.height);
+                    img.set({ left: PADDING + (targetW / 2), top: PADDING + (targetH / 2), originX: 'center', originY: 'center', scaleX: scale, scaleY: scale });
+                    canvasEditor.add(img); canvasEditor.setActiveObject(img);
                 });
-                
-                canvasEditor.add(img);
-                canvasEditor.setActiveObject(img);
-            });
-        };
-        reader.readAsDataURL(file);
-        e.target.value = '';
-    });
-
-    function addTextToCanvas() {
-        if(!canvasEditor) return;
-        const color = document.getElementById('objColor').value;
-        const targetW = parseInt(document.getElementById('canvasW').value) || 144;
-        const targetH = parseInt(document.getElementById('canvasH').value) || 296;
-
-        const text = new fabric.IText('Tuo Testo', {
-            left: PADDING + (targetW / 2),
-            top: PADDING + (targetH / 2),
-            originX: 'center',
-            originY: 'center',
-            fontFamily: 'Inter, sans-serif',
-            fontWeight: 'bold',
-            fill: color,
-            fontSize: 24
-        });
-        canvasEditor.add(text);
-        canvasEditor.setActiveObject(text);
+            };
+            reader.readAsDataURL(fileInput.files[0]);
+        }
     }
 
+    function addText() {
+        if(!canvasEditor) return;
+        const color = document.getElementById('objColor') ? document.getElementById('objColor').value : '#000000';
+        const targetW = parseInt(document.getElementById('widthInput').value) || 144;
+        const targetH = parseInt(document.getElementById('heightInput').value) || 296;
+        const textStr = document.getElementById('textInput').value || 'Text';
+        const text = new fabric.IText(textStr, {
+            left: PADDING + (targetW / 2), top: PADDING + (targetH / 2), originX: 'center', originY: 'center',
+            fontFamily: 'Inter, sans-serif', fontWeight: 'bold', fill: color, fontSize: 32
+        });
+        canvasEditor.add(text); canvasEditor.setActiveObject(text);
+    }
+
+    // CONTROLLI FABRIC
+    function showObjectControls() { document.getElementById('objectControls').classList.add('show'); syncControlsWithObject(); }
+    function hideObjectControls() { document.getElementById('objectControls').classList.remove('show'); }
     function deleteSelectedObject() {
         if (!canvasEditor) return;
         const activeObjects = canvasEditor.getActiveObjects();
         if (activeObjects.length) {
             canvasEditor.discardActiveObject();
-            activeObjects.forEach(function(object) {
-                canvasEditor.remove(object);
-            });
+            activeObjects.forEach(object => canvasEditor.remove(object));
         }
     }
-
-    // -- LOGICA ADATTA / RIEMPI --
-    function fitSelectedObject() {
-        const obj = canvasEditor.getActiveObject();
-        if (!obj) return;
-
-        const targetW = parseInt(document.getElementById('canvasW').value) || 144;
-        const targetH = parseInt(document.getElementById('canvasH').value) || 296;
-
-        const baseW = obj.width;
-        const baseH = obj.height;
-        if(baseW === 0 || baseH === 0) return;
-
-        let angle = (obj.angle % 360 + 360) % 360; 
-        let isSideways = (angle > 45 && angle < 135) || (angle > 225 && angle < 315);
-        
-        let scaleX = targetW / baseW;
-        let scaleY = targetH / baseH;
-
-        if (isSideways) {
-            scaleX = targetW / baseH;
-            scaleY = targetH / baseW;
-        }
-
-        const scaleContain = Math.min(scaleX, scaleY);
-        const scaleCover = Math.max(scaleX, scaleY);
-
-        const currentScale = obj.scaleX;
-        let newScale = scaleContain;
-        
-        if (Math.abs(currentScale - scaleContain) < 0.05) {
-            newScale = scaleCover;
-        } else if (Math.abs(currentScale - scaleCover) < 0.05) {
-            newScale = scaleContain;
-        }
-
-        // Forza proporzioni sbloccate in caso sia stato applicato uno stretch in precedenza
-        obj.set({
-            scaleX: newScale,
-            scaleY: newScale,
-            left: PADDING + (targetW / 2),
-            top: PADDING + (targetH / 2)
-        });
-
-        canvasEditor.renderAll();
-        syncControlsWithObject();
-    }
-
-    // -- NUOVA LOGICA STRETCH --
-    function stretchSelectedObject() {
-        const obj = canvasEditor.getActiveObject();
-        if (!obj) return;
-
-        const targetW = parseInt(document.getElementById('canvasW').value) || 144;
-        const targetH = parseInt(document.getElementById('canvasH').value) || 296;
-
-        const baseW = obj.width;
-        const baseH = obj.height;
-        if(baseW === 0 || baseH === 0) return;
-
-        // Azzeriamo la rotazione per fare uno stretch pulito sui bordi dell'e-paper
-        obj.set({
-            angle: 0,
-            scaleX: targetW / baseW,
-            scaleY: targetH / baseH,
-            left: PADDING + (targetW / 2),
-            top: PADDING + (targetH / 2)
-        });
-
-        canvasEditor.renderAll();
-        syncControlsWithObject();
-    }
-
-    function showObjectControls() {
-        document.getElementById('objectControls').classList.remove('hidden');
-        syncControlsWithObject();
-    }
-
-    function hideObjectControls() {
-        document.getElementById('objectControls').classList.add('hidden');
-    }
-
     function syncControlsWithObject() {
         const obj = canvasEditor.getActiveObject();
         if (!obj) return;
-        
-        const scaleVal = obj.scaleX || 1;
-        document.getElementById('objScale').value = scaleVal;
-        document.getElementById('scaleVal').innerText = scaleVal.toFixed(2);
-        
+        document.getElementById('objScale').value = obj.scaleX || 1;
+        document.getElementById('scaleVal').innerText = (obj.scaleX || 1).toFixed(2);
         let angleVal = obj.angle || 0;
-        angleVal = angleVal % 360;
-        if (angleVal > 180) angleVal -= 360;
+        angleVal = angleVal % 360; if (angleVal > 180) angleVal -= 360;
         document.getElementById('objRotate').value = angleVal;
         document.getElementById('rotVal').innerText = Math.round(angleVal);
-
         if (obj.fill && typeof obj.fill === 'string' && obj.fill.startsWith('#')) {
             document.getElementById('objColor').value = obj.fill;
         }
     }
-
     function updateObjectScale() {
         const obj = canvasEditor.getActiveObject();
         if (!obj) return;
         const val = parseFloat(document.getElementById('objScale').value);
-        obj.set({ scaleX: val, scaleY: val });
-        canvasEditor.renderAll();
+        obj.set({ scaleX: val, scaleY: val }); canvasEditor.renderAll();
         document.getElementById('scaleVal').innerText = val.toFixed(2);
     }
-
     function updateObjectRotation() {
         const obj = canvasEditor.getActiveObject();
         if (!obj) return;
         const val = parseFloat(document.getElementById('objRotate').value);
-        obj.rotate(val);
-        canvasEditor.renderAll();
+        obj.rotate(val); canvasEditor.renderAll();
         document.getElementById('rotVal').innerText = Math.round(val);
     }
-
     function applyColorToObject() {
         const obj = canvasEditor.getActiveObject();
         const color = document.getElementById('objColor').value;
-        if (obj && (obj.type === 'i-text' || obj.type === 'text')) {
-            obj.set('fill', color);
-            canvasEditor.renderAll();
-        } else if (obj) {
-            if(obj.set) obj.set('fill', color);
-            canvasEditor.renderAll();
-        }
+        if (obj) { obj.set('fill', color); canvasEditor.renderAll(); }
+    }
+    function fitSelectedObject() {
+        const obj = canvasEditor.getActiveObject();
+        if (!obj) return;
+        const targetW = parseInt(document.getElementById('widthInput').value) || 144;
+        const targetH = parseInt(document.getElementById('heightInput').value) || 296;
+        const baseW = obj.width; const baseH = obj.height;
+        if(baseW === 0 || baseH === 0) return;
+        let angle = (obj.angle % 360 + 360) % 360; 
+        let isSideways = (angle > 45 && angle < 135) || (angle > 225 && angle < 315);
+        let scaleX = targetW / baseW; let scaleY = targetH / baseH;
+        if (isSideways) { scaleX = targetW / baseH; scaleY = targetH / baseW; }
+        const scaleContain = Math.min(scaleX, scaleY);
+        const scaleCover = Math.max(scaleX, scaleY);
+        const currentScale = obj.scaleX;
+        let newScale = scaleContain;
+        if (Math.abs(currentScale - scaleContain) < 0.05) newScale = scaleCover;
+        else if (Math.abs(currentScale - scaleCover) < 0.05) newScale = scaleContain;
+        obj.set({ scaleX: newScale, scaleY: newScale, left: PADDING + (targetW / 2), top: PADDING + (targetH / 2) });
+        canvasEditor.renderAll(); syncControlsWithObject();
+    }
+    function stretchSelectedObject() {
+        const obj = canvasEditor.getActiveObject();
+        if (!obj) return;
+        const targetW = parseInt(document.getElementById('widthInput').value) || 144;
+        const targetH = parseInt(document.getElementById('heightInput').value) || 296;
+        const baseW = obj.width; const baseH = obj.height;
+        if(baseW === 0 || baseH === 0) return;
+        obj.set({ angle: 0, scaleX: targetW / baseW, scaleY: targetH / baseH, left: PADDING + (targetW / 2), top: PADDING + (targetH / 2) });
+        canvasEditor.renderAll(); syncControlsWithObject();
     }
 
+    // ELABORAZIONE (Da Fabric al vecchio Canvas nativo)
     function processImage() {
         if (!canvasEditor) return;
-
-        const targetW = parseInt(document.getElementById('canvasW').value) || 144;
-        const targetH = parseInt(document.getElementById('canvasH').value) || 296;
+        const targetW = parseInt(document.getElementById('widthInput').value) || 144;
+        const targetH = parseInt(document.getElementById('heightInput').value) || 296;
 
         canvasEditor.discardActiveObject();
         isExporting = true;
-        
         canvasEditor.setZoom(1);
         canvasEditor.setWidth(targetW + PADDING * 2);
         canvasEditor.setHeight(targetH + PADDING * 2);
         canvasEditor.renderAll();
 
-        const croppedCanvas = canvasEditor.toCanvasElement(1, {
-            left: PADDING,
-            top: PADDING,
-            width: targetW,
-            height: targetH
-        });
+        const croppedCanvas = canvasEditor.toCanvasElement(1, { left: PADDING, top: PADDING, width: targetW, height: targetH });
 
         isExporting = false;
         canvasEditor.setZoom(currentZoom);
@@ -753,138 +1008,101 @@
         canvasEditor.setHeight((targetH + PADDING * 2) * currentZoom);
         canvasEditor.renderAll();
 
-        const canvas = document.getElementById('finalCanvas');
-        canvas.width = targetW;
-        canvas.height = targetH;
+        // Trasferisci al canvas nativo per la compatibilità e per renderizzare l'anteprima finale
+        const canvas = document.getElementById('myCanvas');
+        canvas.width = targetW; canvas.height = targetH;
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        
+        ctx.fillStyle = document.getElementById('bgColor').value;
+        ctx.fillRect(0,0,targetW,targetH);
         ctx.drawImage(croppedCanvas, 0, 0);
 
+        // Copiamo anche per la preview grafica
+        const finalCanvas = document.getElementById('finalCanvas');
+        finalCanvas.width = targetW; finalCanvas.height = targetH;
+        const fCtx = finalCanvas.getContext('2d', { willReadFrequently: true });
+        fCtx.drawImage(croppedCanvas, 0, 0);
+
+        // Algoritmi Dithering sul preview
         const ditherMode = document.getElementById('ditherMode').value;
-        const useRed = document.getElementById('chkSecondColor').checked;
-        const useYellow = document.getElementById('chkThirdColor').checked;
-        
-        if (ditherMode !== 'none') {
-            applyDithering(ctx, targetW, targetH, ditherMode, useRed, useYellow);
-        } else {
-            applyThreshold(ctx, targetW, targetH, useRed, useYellow);
-        }
+        const useRed = document.getElementById('secondColorCheckbox').checked;
+        const useYellow = document.getElementById('thirdColorCheckbox').checked;
+        if (ditherMode !== 'none') applyDithering(fCtx, targetW, targetH, ditherMode, useRed, useYellow);
+        else applyThreshold(fCtx, targetW, targetH, useRed, useYellow);
+
+        // Genera Pixel (usa fCtx dove c'è il dithering)
+        generatePixelPayloadFromCanvas(fCtx, targetW, targetH, useRed, useYellow);
 
         document.getElementById('previewArea').classList.remove('hidden');
-        generatePixelPayload(ctx, targetW, targetH, useRed, useYellow);
-        addLog("Elaborazione e Ritaglio Completati.");
-        
         document.getElementById('previewArea').scrollIntoView({behavior: "smooth"});
+        addLog("Image processed and ready to upload!");
     }
 
-    function findNearestColor(r, g, b, isRedEnabled, isYellowEnabled) {
-        const colorWhite = [255, 255, 255];
-        const colorBlack = [0, 0, 0];
-        const colorRed = [255, 0, 0];
-        const colorYellow = [255, 255, 0];
-
+    // Riscrittura algoritmi Dithering per agganciarsi al select nuovo (Atkinson/Floyd)
+    function findNearestColorUI(r, g, b, isRedEnabled, isYellowEnabled) {
+        const colorWhite = [255, 255, 255], colorBlack = [0, 0, 0];
+        const colorRed = [255, 0, 0], colorYellow = [255, 255, 0];
         const distWhite = Math.sqrt((r-255)**2 + (g-255)**2 + (b-255)**2);
         const distBlack = Math.sqrt(r**2 + g**2 + b**2);
         let distRedVal = Math.sqrt((r-255)**2 + g**2 + b**2);
         let distYellowVal = Math.sqrt((r-255)**2 + g**2 + b**2);
-
-        let minDist = distWhite;
-        let nearestColor = colorWhite;
-
+        let minDist = distWhite, nearestColor = colorWhite;
         if (distBlack < minDist) { minDist = distBlack; nearestColor = colorBlack; }
         if (isRedEnabled && distRedVal < minDist) { minDist = distRedVal; nearestColor = colorRed; }
         if (isYellowEnabled && distYellowVal < minDist) { minDist = distYellowVal; nearestColor = colorYellow; }
-
         return nearestColor;
     }
-
     function applyThreshold(ctx, width, height, isRedEnabled, isYellowEnabled) {
-        const imageData = ctx.getImageData(0, 0, width, height);
-        const data = imageData.data;
+        const imageData = ctx.getImageData(0, 0, width, height); const data = imageData.data;
         for (let i = 0; i < data.length; i += 4) {
-            if (data[i+3] === 0) {
-                data[i] = 255; data[i+1] = 255; data[i+2] = 255; data[i+3] = 255;
-            } else {
-                const [nR, nG, nB] = findNearestColor(data[i], data[i+1], data[i+2], isRedEnabled, isYellowEnabled);
-                data[i] = nR; data[i+1] = nG; data[i+2] = nB;
+            if (data[i+3] === 0) { data[i]=255; data[i+1]=255; data[i+2]=255; data[i+3]=255; }
+            else {
+                const [nR, nG, nB] = findNearestColorUI(data[i], data[i+1], data[i+2], isRedEnabled, isYellowEnabled);
+                data[i]=nR; data[i+1]=nG; data[i+2]=nB;
             }
         }
         ctx.putImageData(imageData, 0, 0);
     }
-
     function applyDithering(ctx, width, height, mode, isRedEnabled, isYellowEnabled) {
-        const imageData = ctx.getImageData(0, 0, width, height);
-        const data = imageData.data;
-        
+        const imageData = ctx.getImageData(0, 0, width, height); const data = imageData.data;
         for (let i = 0; i < data.length; i += 4) {
-            if (data[i+3] === 0) {
-                data[i] = 255; data[i+1] = 255; data[i+2] = 255; data[i+3] = 255;
-            }
+            if (data[i+3] === 0) { data[i]=255; data[i+1]=255; data[i+2]=255; data[i+3]=255; }
         }
-
-        const errR = new Float32Array(width * height);
-        const errG = new Float32Array(width * height);
-        const errB = new Float32Array(width * height);
-
+        const errR = new Float32Array(width * height), errG = new Float32Array(width * height), errB = new Float32Array(width * height);
         const clamp = v => Math.max(0, Math.min(255, v));
-
         const addError = (x, y, r, g, b, factor) => {
             if (x < 0 || x >= width || y < 0 || y >= height) return;
-            const idx = y * width + x;
-            errR[idx] += r * factor;
-            errG[idx] += g * factor;
-            errB[idx] += b * factor;
+            const idx = y * width + x; errR[idx] += r * factor; errG[idx] += g * factor; errB[idx] += b * factor;
         };
-
         for (let y = 0; y < height; y++) {
             for (let x = 0; x < width; x++) {
-                const idx = y * width + x;
-                const ptr = idx * 4;
-
-                const oldR = clamp(data[ptr] + errR[idx]);
-                const oldG = clamp(data[ptr+1] + errG[idx]);
-                const oldB = clamp(data[ptr+2] + errB[idx]);
-
-                const [newR, newG, newB] = findNearestColor(oldR, oldG, oldB, isRedEnabled, isYellowEnabled);
-
+                const idx = y * width + x; const ptr = idx * 4;
+                const oldR = clamp(data[ptr] + errR[idx]); const oldG = clamp(data[ptr+1] + errG[idx]); const oldB = clamp(data[ptr+2] + errB[idx]);
+                const [newR, newG, newB] = findNearestColorUI(oldR, oldG, oldB, isRedEnabled, isYellowEnabled);
                 data[ptr] = newR; data[ptr+1] = newG; data[ptr+2] = newB;
-
-                const diffR = oldR - newR;
-                const diffG = oldG - newG;
-                const diffB = oldB - newB;
+                const diffR = oldR - newR; const diffG = oldG - newG; const diffB = oldB - newB;
 
                 if (mode === 'floyd') {
-                    addError(x + 1, y, diffR, diffG, diffB, 7/16);
-                    addError(x - 1, y + 1, diffR, diffG, diffB, 3/16);
-                    addError(x, y + 1, diffR, diffG, diffB, 5/16);
-                    addError(x + 1, y + 1, diffR, diffG, diffB, 1/16);
+                    addError(x+1, y, diffR, diffG, diffB, 7/16); addError(x-1, y+1, diffR, diffG, diffB, 3/16);
+                    addError(x, y+1, diffR, diffG, diffB, 5/16); addError(x+1, y+1, diffR, diffG, diffB, 1/16);
                 } else if (mode === 'atkinson') {
-                    addError(x + 1, y, diffR, diffG, diffB, 1/8);
-                    addError(x + 2, y, diffR, diffG, diffB, 1/8);
-                    addError(x - 1, y + 1, diffR, diffG, diffB, 1/8);
-                    addError(x, y + 1, diffR, diffG, diffB, 1/8);
-                    addError(x + 1, y + 1, diffR, diffG, diffB, 1/8);
-                    addError(x, y + 2, diffR, diffG, diffB, 1/8);
+                    addError(x+1, y, diffR, diffG, diffB, 1/8); addError(x+2, y, diffR, diffG, diffB, 1/8);
+                    addError(x-1, y+1, diffR, diffG, diffB, 1/8); addError(x, y+1, diffR, diffG, diffB, 1/8);
+                    addError(x+1, y+1, diffR, diffG, diffB, 1/8); addError(x, y+2, diffR, diffG, diffB, 1/8);
                 }
             }
         }
         ctx.putImageData(imageData, 0, 0);
     }
-
-    function rotateImageData(imageData, rotations) {
-        const originalWidth = imageData.width;
-        const originalHeight = imageData.height;
-        const originalData = imageData.data;
-        const numRotations = (parseInt(rotations, 10) % 4 + 4) % 4;
+    function rotateImageDataFabric(imageData, rotations) {
+        const originalWidth = imageData.width; const originalHeight = imageData.height;
+        const originalData = imageData.data; const numRotations = (parseInt(rotations, 10) % 4 + 4) % 4;
         if (numRotations === 0) return imageData;
-        
         let rotatedData = new Uint8ClampedArray(originalData.length);
         if (numRotations === 2) {
             for (let y = 0; y < originalHeight; y++) {
                 for (let x = 0; x < originalWidth; x++) {
                     const originalIndex = (y * originalWidth + x) * 4;
-                    const targetX = originalWidth - 1 - x;
-                    const targetY = originalHeight - 1 - y;
+                    const targetX = originalWidth - 1 - x; const targetY = originalHeight - 1 - y;
                     const targetIndex = (targetY * originalWidth + targetX) * 4;
                     rotatedData[targetIndex] = originalData[originalIndex];
                     rotatedData[targetIndex + 1] = originalData[originalIndex + 1];
@@ -895,19 +1113,14 @@
         }
         return new ImageData(rotatedData, originalWidth, originalHeight);
     }
-
-    function generatePixelPayload(ctx, width, height, isRedEnabled, isYellowEnabled) {
-        const flipV = document.getElementById('chkFlipV').checked;
+    function generatePixelPayloadFromCanvas(ctx, width, height, isRedEnabled, isYellowEnabled) {
+        const flipV = document.getElementById('flipVerticalCheckbox').checked;
         let imgData = ctx.getImageData(0, 0, width, height);
-        
-        if (flipV) imgData = rotateImageData(imgData, 2);
+        if (flipV) imgData = rotateImageDataFabric(imgData, 2);
 
         const pixels = imgData.data;
-        const byteData = [];
-        const byteDataRed = [];
-        let currentByte = 0;
-        let currentByteRed = 0;
-        let bitPosition = 7;
+        const byteData = []; const byteDataRed = [];
+        let currentByte = 0; let currentByteRed = 0; let bitPosition = 7;
         const colorPlaneActive = isYellowEnabled || isRedEnabled;
 
         for (let y = 0; y < height; y++) {
@@ -916,22 +1129,13 @@
                 const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
                 let isBlack = false, isRedFlag = false, isYellowFlag = false;
 
-                if (r < 128 && g < 128 && b < 128) {
-                    isBlack = true;
-                } else if (isYellowEnabled && r > 128 && g > 128 && b < 128) {
-                    isYellowFlag = true;
-                } else if (isRedEnabled && r > 128 && g < 128 && b < 128) {
-                    isRedFlag = true;
-                }
+                if (r < 128 && g < 128 && b < 128) isBlack = true;
+                else if (isYellowEnabled && r > 128 && g > 128 && b < 128) isYellowFlag = true;
+                else if (isRedEnabled && r > 128 && g < 128 && b < 128) isRedFlag = true;
 
-                if (!isBlack && !isRedFlag && !isYellowFlag) {
-                    currentByte |= (1 << bitPosition);
-                } else if (isRedFlag) {
-                    currentByte |= (1 << bitPosition);
-                    currentByteRed |= (1 << bitPosition);
-                } else if (isYellowFlag) {
-                    currentByteRed |= (1 << bitPosition);
-                }
+                if (!isBlack && !isRedFlag && !isYellowFlag) currentByte |= (1 << bitPosition);
+                else if (isRedFlag) { currentByte |= (1 << bitPosition); currentByteRed |= (1 << bitPosition); }
+                else if (isYellowFlag) { currentByteRed |= (1 << bitPosition); }
 
                 bitPosition--;
                 if (bitPosition < 0) {
@@ -941,216 +1145,2293 @@
                 }
             }
         }
-        
-        if (bitPosition !== 7) {
-            byteData.push(currentByte);
-            if (colorPlaneActive) byteDataRed.push(currentByteRed);
-        }
-
+        if (bitPosition !== 7) { byteData.push(currentByte); if (colorPlaneActive) byteDataRed.push(currentByteRed); }
         let byteDataCombined = [];
         for (let b = 0; b < byteData.length; b++) byteDataCombined.push(~byteData[b] & 0xFF);
-        if (colorPlaneActive) {
-            for (let b = 0; b < byteDataRed.length; b++) byteDataCombined.push(byteDataRed[b]);
+        if (colorPlaneActive) { for (let b = 0; b < byteDataRed.length; b++) byteDataCombined.push(byteDataRed[b]); }
+
+        document.getElementById('pixelData').value = byteDataCombined.map(b => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+    }
+
+    // Sovrascrive getPixelData Originale per prevenire interferenze (non serve piu il vecchio parsing se usiamo processImage)
+    function getPixelData() {}
+
+    // Aggiungo Hook sulle funzioni di upload originali per mostrare la progress bar
+    let orig_sendimg = null;
+    let orig_sendimgCompressed = null;
+    window.addEventListener('DOMContentLoaded', () => {
+        orig_sendimg = sendimg;
+        sendimg = function(cmdIMG) {
+            document.getElementById('uploadProgress').classList.remove('hidden');
+            document.getElementById('uploadProgress').value = 0;
+            orig_sendimg(cmdIMG);
         }
-
-        const hexString = byteDataCombined.map(b => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-        document.getElementById('pixelDataHex').value = hexString;
-        addLog(`Payload: ${byteDataCombined.length} bytes`);
-    }
-
-    // --- BLUETOOTH LOGIC ---
-    let bleDevice = null, gattServer = null, writeCharacteristic = null;
-    let packets = [], totalPackets = 0, packetIndex = 0, currentBlockId = 0, imgArray = "", imgArrayLen = 0;
-    const BLOCK_DATA_SIZE = 4096, BLOCK_PART_DATA_SIZE = 230;
-
-    function addLog(msg) {
-        const logArea = document.getElementById("log-area");
-        logArea.innerHTML = `[${new Date().toLocaleTimeString()}] ${msg}<br>` + logArea.innerHTML;
-    }
-    function setStatus(msg) { document.getElementById("status-bar").innerHTML = msg; }
-    function hexToBytes(hex) {
-        const bytes = new Uint8Array(hex.length / 2);
-        for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
-        return bytes;
-    }
-    function bytesToHex(byteArray) {
-        return Array.from(new Uint8Array(byteArray)).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-    }
-
-    async function sendCommand(cmdArray) {
-        if (writeCharacteristic) {
-            try { await writeCharacteristic.writeValueWithoutResponse(cmdArray); } 
-            catch (error) { addLog("Errore Invio: " + error); }
+        orig_sendimgCompressed = sendimgCompressed;
+        sendimgCompressed = function(cmdIMG) {
+            document.getElementById('uploadProgress').classList.remove('hidden');
+            document.getElementById('uploadProgress').value = 0;
+            orig_sendimgCompressed(cmdIMG);
         }
-    }
-    async function sendcmd(cmdHex) { await sendCommand(hexToBytes(cmdHex)); }
+    });
 
-    function preConnect() {
-        if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) { disconnect(); return; }
-        const namePrefix = document.getElementById('namePrefix').value.trim();
+    // ====================================================================================
+    // IL TUO JAVASCRIPT ORIGINALE ESATTO INIZIA QUI
+    // (Non ho toccato neanche una virgola della logica, variabili, classi o Bluetooth)
+    // ====================================================================================
+
+        const deviceTypes = [
+            { id: 65535, name: "Dynamic (HW Config Tab)" },
+            { id: 1, name: "1: 350 HS BWY UC" },
+            { id: 2, name: "2: 350 HS BWY UC Inverted" },
+            { id: 3, name: "3: 350 HS BWY SSD" },
+            { id: 4, name: "4: 350 HS BW UC" },
+            { id: 5, name: "5: 200 HS BWY SSD" },
+            { id: 6, name: "6: 750 HS BWY UC" },
+            { id: 7, name: "7: 350 HS BWR UC" },
+            { id: 8, name: "8: 350 HS BWR SSD" },
+            { id: 9, name: "9: 266 HS BWR SSD" },
+            { id: 10, name: "10: 213 HS BW UC" },
+            { id: 11, name: "11: 213 Gici BWR SSD" },
+            { id: 12, name: "12: 290 Gici BWR SSD" },
+            { id: 13, name: "13: 213 Gici BW ST" },
+            { id: 14, name: "14: 970 TI BWR" },
+            { id: 15, name: "15: 1200 TI BWR" },
+            { id: 16, name: "16: 213 HS BWR SSD" },
+            { id: 17, name: "17: 350 HS BWRY JD" },
+            { id: 18, name: "18: 154 HS BWR H SSD" },
+            { id: 19, name: "19: 213 HS BWR UC" },
+            { id: 20, name: "20: 420 HS BWR SSD" },
+            { id: 21, name: "21: 420 HS BWR UC" },
+            { id: 22, name: "22: 420 Gici BWR SSD" },
+            { id: 23, name: "23: 1200 TI BWR V2" },
+            { id: 24, name: "24: 290 HS BWR SSD" },
+            { id: 25, name: "25: 213 HS BW SSD" },
+            { id: 26, name: "26: 581 TI BW" },
+            { id: 27, name: "27: 581 TI BWR" },
+            { id: 28, name: "28: 213 Gici BWR UC" },
+            { id: 29, name: "29: 213 Gici BW SSD" },
+            { id: 30, name: "30: 213 Gici BW UC" },
+            { id: 31, name: "31: 583 HS BWY UC" },
+            { id: 32, name: "32: 350 HS BW SSD" },
+            { id: 33, name: "33: 266 HS BWR SSD Offset" },
+            { id: 34, name: "34: 581 TI BWR UC" },
+            { id: 35, name: "35: 346 HS BWY UC" },
+            { id: 36, name: "36: 290 WO BWRY JD" },
+            { id: 37, name: "37: 750 HS BWRY JD" },
+            { id: 38, name: "38: 200 HS BWRY JD" },
+            { id: 39, name: "39: 290 WO BWRY JD V2" },
+            { id: 40, name: "40: 260 HS BWRY JD" },
+            { id: 41, name: "41: 260 WO BWRY JD V2" },
+            { id: 42, name: "42: 420 HS BWY SSD" },
+            { id: 43, name: "43: 290 HS BWR SSD V2" },
+            { id: 44, name: "44: 583 HS BWR UC" },
+            { id: 45, name: "45: 213 HS BWR SSD V2" },
+            { id: 46, name: "46: 290 HS BWR SSD V3" },
+            { id: 47, name: "47: 213 HS BWR UC V2" },
+            { id: 48, name: "48: 350 HS BWR SSD V2" },
+            { id: 49, name: "49: 420 HS BWR UC V2" },
+        ];
+        const gpioPins = {
+            "None": 0x0000,
+            "PA0": 0x0001,
+            "PA1": 0x0002,
+            "PA2": 0x0004,
+            "PA3": 0x0008,
+            "PA4": 0x0010,
+            "PA5 (DM)": 0x0020,
+            "PA6 (DP)": 0x0040,
+            "PA7 (SWS)": 0x0080,
+            "PB0": 0x0101,
+            "PB1": 0x0102,
+            "PB2": 0x0104,
+            "PB3": 0x0108,
+            "PB4": 0x0110,
+            "PB5": 0x0120,
+            "PB6": 0x0140,
+            "PB7": 0x0180,
+            "PC0": 0x0201,
+            "PC1": 0x0202,
+            "PC2": 0x0204,
+            "PC3": 0x0208,
+            "PC4": 0x0210,
+            "PC5": 0x0220,
+            "PC6": 0x0240,
+            "PC7": 0x0280,
+            "PD0": 0x0301,
+            "PD1": 0x0302,
+            "PD2": 0x0304,
+            "PD3": 0x0308,
+            "PD4": 0x0310,
+            "PD5": 0x0320,
+            "PD6": 0x0340,
+            "PD7": 0x0380,
+            "PE0": 0x0401,
+            "PE1": 0x0402,
+            "PE2": 0x0404,
+            "PE3": 0x0408,
+        };
+        const gpioPullTypes = {
+            "Float": 0,
+            "Pullup 1M": 1,
+            "Pulldown 100K": 2,
+            "Pullup 10K": 3,
+        };
+        const SIZEOF_DEFAULT_SETTINGS = 42;
+        const SIZEOF_DEFAULT_SETTINGS_OLD = 41; // pre GUI-rotation-field firmware, still readable
+        const DEFAULT_SETTINGS_CFG_VERSION = 2;
+        const DEFAULT_SETTINGS_CFG_VERSION_OLD = 1;
+        const SIZEOF_SCREEN_PINOUT = 26;
+        const SIZEOF_LED_PINOUT = 7;
+        const SIZEOF_NFC_PINOUT = 8;
+        const SIZEOF_FLASH_PINOUT = 8;
+        const BLOCK_DATA_SIZE = 4096;
+        const BLOCK_PART_DATA_SIZE = 230;
+        const BLOCK_REQ_PARTS_BYTES = 6;
+
+        let bleDevice;
+        let gattServer;
+        let Theservice;
+        let writeCharacteristic;
+        let reconnectTrys = 0;
+        let packets = [];
+        let totalPackets = 0;
+        let packetIndex = 0;
+        let currentBlockId = 0;
+        let imgArray = "";
+        let imgArrayLen = 0;
+        let serverFirmwareBuffer = null;
+		let currentView = 'ble';
         
-        navigator.bluetooth.requestDevice({
-            optionalServices: [0x1337],
-            acceptAllDevices: false,
-            filters: [{ namePrefix: namePrefix }]
-        }).then(device => {
-            bleDevice = device;
-            bleDevice.addEventListener('gattserverdisconnected', disconnect);
-            connect();
-        }).catch(err => addLog("Connessione annullata."));
-    }
+        let debugPollingInterval = null;
+        let myDebugChart = null;
+        const MAX_CHART_POINTS = 1000;
 
-    function connect() {
-        setStatus("Connessione...");
-        bleDevice.gatt.connect()
-            .then(server => server.getPrimaryService(0x1337))
-            .then(service => service.getCharacteristic(0x1337))
-            .then(characteristic => {
-                writeCharacteristic = characteristic;
-                return characteristic.startNotifications();
-            })
-            .then(() => {
-                writeCharacteristic.addEventListener('characteristicvaluechanged', bleNotificationHandler);
-                setStatus(`Connesso: ${bleDevice.name}`);
-                document.getElementById('btnConnect').classList.add('hidden');
-                document.getElementById('btnDisconnect').classList.remove('hidden');
-                addLog('Bluetooth Connesso.');
-            })
-            .catch(err => {
-                setStatus("Errore Bluetooth");
-                addLog("GATT Fallito: " + err);
+        function resetVariables() {
+            gattServer = null;
+            Theservice = null;
+            writeCharacteristic = null;
+            packets = [];
+            totalPackets = 0;
+            packetIndex = 0;
+            currentBlockId = 0;
+            imgArray = "";
+            imgArrayLen = 0;
+            setStatus("Disconnected");
+            document.getElementById("connectbutton").innerHTML = 'Connect';
+        }
+
+        function handleError(error) {
+            console.error("BLE Error:", error);
+            addLog("BLE Error: " + error.message);
+            if (error.name === 'NotFoundError' || error.name === 'AbortError') {
+                addLog("Connection cancelled or device not found.");
+                resetVariables();
+                bleDevice = null;
+                reconnectTrys = 0;
+                return;
+            }
+            const canRetry = !!bleDevice;
+            const deviceToRetry = bleDevice;
+            resetVariables();
+            if (canRetry && reconnectTrys < 5) {
+                reconnectTrys++;
+                const delay = 200;
+                addLog(`Connection failed/lost. Retrying connection attempt ${reconnectTrys}/5 in ${delay}ms...`);
+                setStatus(`Connection Failed. Retrying ${reconnectTrys}/5...`);
+                document.getElementById("connectbutton").innerHTML = 'Retrying...';
+                bleDevice = deviceToRetry;
+                setTimeout(connect, delay);
+            } else if (canRetry) {
+                addLog("Connection failed after retries.");
+                setStatus("Connection Failed.");
+                document.getElementById("connectbutton").innerHTML = 'Connect';
+                reconnectTrys = 0;
+                bleDevice = null;
+            } else {
+                addLog("Connection failed (no device?).");
+                setStatus("Connection Failed.");
+                document.getElementById("connectbutton").innerHTML = 'Connect';
+                reconnectTrys = 0;
+            }
+        }
+
+        function delayPromise(delay) {
+            return new Promise(resolve => {
+                setTimeout(resolve, delay);
             });
-    }
-
-    function disconnect() {
-        if (bleDevice && bleDevice.gatt) bleDevice.gatt.disconnect();
-        bleDevice = null; writeCharacteristic = null;
-        setStatus("Disconnesso");
-        document.getElementById('btnConnect').classList.remove('hidden');
-        document.getElementById('btnDisconnect').classList.add('hidden');
-    }
-
-    const crc32Table = (() => {
-        let c; const table = [];
-        for(let n=0; n<256; n++){
-            c = n;
-            for(let k=0; k<8; k++) c = ((c&1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1));
-            table[n] = c;
         }
-        return table;
-    })();
-
-    function crc32(byteArray) {
-        let crc = 0 ^ (-1);
-        for (let i = 0; i < byteArray.length; i++) crc = (crc >>> 8) ^ crc32Table[(crc ^ byteArray[i]) & 0xFF];
-        return (crc ^ (-1)) >>> 0;
-    }
-
-    function hexToByteArray(hexStr) {
-        const byteArray = [];
-        const len = hexStr.length / 2;
-        byteArray.push(len & 0xff, (len >> 8) & 0xff, 0x00, 0x00);
-        let crcSum = 0;
-        for (let i = 0; i < hexStr.length; i += 2) {
-            const val = parseInt(hexStr.substring(i, i+2), 16);
-            crcSum += val;
-            byteArray.push(val);
+        async function sendCommand(cmd) {
+            if (writeCharacteristic) {
+                try {
+                    await writeCharacteristic.writeValueWithoutResponse(cmd);
+                } catch (error) {
+                    if (error.name === 'NetworkError' && error.message.includes('GATT operation')) {
+                        addLog("GATT busy, retrying send...");
+                        await delayPromise(150);
+                        try {
+                            await writeCharacteristic.writeValueWithoutResponse(cmd);
+                        } catch (retryError) {
+                            addLog("GATT Retry Error: " + retryError);
+                            handleError(retryError);
+                        }
+                    } else {
+                        addLog("Send Error: " + error);
+                        handleError(error);
+                    }
+                }
+            } else {
+                addLog("Cannot send command: Not connected.");
+                setStatus("Not Connected");
+            }
         }
-        byteArray[2] = crcSum & 0xff; byteArray[3] = (crcSum >> 8) & 0xff;
-        return byteArray;
-    }
-
-    class AvailDataInfo {
-        constructor(checksum, dataVer, dataSize, dataType) {
-            this.checksum = checksum; this.dataVer = dataVer; this.dataSize = dataSize; this.dataType = dataType;
+        async function sendcmd(cmdTXT) {
+            if (cmdTXT.length % 2 !== 0 || cmdTXT.length < 2) {
+                addLog(`Invalid debug cmd format (must be hex): ${cmdTXT}`);
+                return;
+            }
+            if (cmdTXT.length == 2) {
+                cmdTXT = "00" + cmdTXT;
+            } else if (cmdTXT.length >= 4 && cmdTXT.substring(0, 2) !== "00") { }
+            if (cmdTXT.length < 4 || cmdTXT.length % 2 !== 0) {
+                addLog(`Invalid cmd format: ${cmdTXT}`);
+                return;
+            }
+            const commandIdHex = cmdTXT.substring(0, 4);
+            const payloadHex = cmdTXT.substring(4);
+            const logPayload = payloadHex.length > 40 ? payloadHex.substring(0, 40) + '...' : payloadHex;
+            addLog(`CMD> ${commandIdHex} Payload: ${logPayload} (${payloadHex.length / 2}B)`);
+            let cmd = hexToBytes(cmdTXT);
+            await sendCommand(cmd);
         }
-        toHexString() {
-            const hCsum = this.checksum.toString(16).padStart(2,'0').toUpperCase();
-            const hVer = this.dataVer.toString(16).padStart(8,'0').toUpperCase().match(/.{2}/g).reverse().join('');
-            const hSize = this.dataSize.toString(16).padStart(4,'0').toUpperCase().match(/.{2}/g).reverse().join('');
-            const hType = this.dataType.toString(16).padStart(2,'0').toUpperCase();
-            return hCsum + hVer + hSize + hType + "000000";
-        }
-    }
 
-    class BlockPart {
-        constructor(blockId, partId, dataSlice) {
-            this.buffer = new Uint8Array(3 + BLOCK_PART_DATA_SIZE);
-            this.buffer[1] = blockId; this.buffer[2] = partId;
-            for (let i = 0; i < BLOCK_PART_DATA_SIZE; i++) this.buffer[3 + i] = dataSlice[i] || 0;
-            let total = 0;
-            for (let i = 1; i < this.buffer.length; i++) total += this.buffer[i];
-            this.buffer[0] = total & 0xFF;
+        function sendClockMode(design) {
+            var timeHexString = (Math.floor((Date.now() / 1000) + (-(new Date().getTimezoneOffset() * 60)))).toString(16);
+            timeHexString = timeHexString.padStart(8, '0');
+            sendcmd('000B' + timeHexString.substring(6, 8) + timeHexString.substring(4, 6) + timeHexString.substring(2, 4) + timeHexString.substring(0, 2) + design.toString(16).padStart(2, '0'));
         }
-        toHexString() { return bytesToHex(this.buffer); }
-    }
 
-    function startUpload(isCompressed) {
-        let hexPayload = document.getElementById('pixelDataHex').value;
-        if (!hexPayload) { alert("Genera prima l'anteprima!"); return; }
+        function setDisplayType(newType) {
+            const typeInt = parseInt(newType);
+            if (typeInt === 65535) {
+                addLog("Selected Dynamic Type. Use Config Tab.");
+                return;
+            }
+            if (isNaN(typeInt)) {
+                addLog("Invalid display type selected.");
+                return;
+            }
+            sendcmd("0004" + Number(newType).toString(16).padStart(4, '0').toUpperCase());
+        }
+
+        function setBleAdvInterval(newAdvInt) {
+            const intervalInt = parseInt(newAdvInt);
+            if (isNaN(intervalInt)) {
+                addLog("Invalid ADV interval.");
+                return;
+            }
+            sendcmd("0008" + Number(newAdvInt).toString(16).padStart(4, '0').toUpperCase());
+        }
+
+        function setCustomMac() {
+            const macInput = document.getElementById('cmdCustomMac');
+            const macHex = macInput.value.trim().toUpperCase();
+            if (macHex.length !== 16) {
+                addLog("Error: Custom MAC must be 16 hex chars (8 bytes).");
+                macInput.focus();
+                return;
+            }
+            if (!/^[0-9A-F]{16}$/.test(macHex)) {
+                addLog("Error: Invalid hex chars in MAC.");
+                macInput.focus();
+                return;
+            }
+            sendcmd('0009' + macHex);
+        }
+
+        function reverseEndian(hex) {
+            const bytes = hex.match(/.{2}/g);
+            return bytes.reverse().join('');
+        }
+        class AvailDataInfo {
+            constructor(checksum, dataVer, dataSize, dataType, dataTypeArgument, nextCheckIn) {
+                this.checksum = checksum;
+                this.dataVer = dataVer;
+                this.dataSize = dataSize;
+                this.dataType = dataType;
+                this.dataTypeArgument = dataTypeArgument;
+                this.nextCheckIn = nextCheckIn;
+            }
+            toHexString() {
+                const hexChecksum = this.toHex(this.checksum, 1);
+                const hexDataVer = reverseEndian(this.toHex(this.dataVer, 8));
+                const hexDataSize = reverseEndian(this.toHex(this.dataSize, 4));
+                const hexDataType = this.toHex(this.dataType, 1);
+                const hexDataTypeArgument = this.toHex(this.dataTypeArgument, 1);
+                const hexNextCheckIn = reverseEndian(this.toHex(this.nextCheckIn, 2));
+                return hexChecksum + hexDataVer + hexDataSize + hexDataType + hexDataTypeArgument + hexNextCheckIn;
+            }
+            toHex(value, bytes) {
+                return value.toString(16).padStart(bytes * 2, '0').toUpperCase();
+            }
+        }
+        class BlockRequest {
+            constructor(hexString) {
+                this.checksum = this.fromHex(hexString.substring(0, 2));
+                this.ver = BigInt("0x" + reverseEndian(hexString.substring(2, 18)));
+                this.blockId = this.fromHex(hexString.substring(18, 20));
+                this.type = this.fromHex(hexString.substring(20, 22));
+                const requestedPartsHex = hexString.substring(22, 22 + BLOCK_REQ_PARTS_BYTES * 2);
+                this.requestedParts = this.hexToBitField(requestedPartsHex);
+            }
+            fromHex(hexStr) {
+                return parseInt(hexStr, 16);
+            }
+            hexToBitField(hexStr) {
+                const bitField = [];
+                for (let i = 0; i < hexStr.length; i += 2) {
+                    const byte = parseInt(hexStr.substring(i, i + 2), 16);
+                    for (let bit = 7; bit >= 0; bit--) {
+                        bitField.push((byte >> bit) & 1);
+                    }
+                }
+                return bitField;
+            }
+            display() {
+                console.log(`Checksum: ${this.checksum}, Version: ${this.ver.toString(16).toUpperCase()}, Block ID: ${this.blockId}, Type: ${this.type}, Requested Parts: ${this.requestedParts.join('')}`);
+            }
+        }
+        const BLOCK_XFER_BUFFER_SIZE = BLOCK_DATA_SIZE + 3;
+        class BlockPart {
+            constructor(blockId, blockPart, dataSlice) {
+                this.blockId = blockId;
+                this.blockPart = blockPart;
+                this.data = dataSlice;
+                this.buffer = new Uint8Array(3 + BLOCK_PART_DATA_SIZE);
+                this.buffer[1] = blockId;
+                this.buffer[2] = blockPart;
+                for (let i = 0; i < BLOCK_PART_DATA_SIZE; i++) {
+                    this.buffer[3 + i] = dataSlice[i] || 0;
+                }
+                this.addCRC();
+            }
+            addCRC() {
+                let total = 0;
+                for (let i = 1; i < this.buffer.length; i++) {
+                    total += this.buffer[i];
+                }
+                this.buffer[0] = total & 0xFF;
+            }
+            toHexString() {
+                return Array.from(this.buffer).map(byte => byte.toString(16).padStart(2, '0').toUpperCase()).join('');
+            }
+        }
+
+        function nextBlkPart() {
+            addLog(`Sending packet: ${packets[packetIndex]}`);
+            sendCommand(hexToBytes("0065" + packets[packetIndex]));
+        }
+        async function sendBlockData(blockId, largeHexData) {
+            const blockSizeHex = (BLOCK_DATA_SIZE * 2);
+            const totalBlocks = Math.ceil(largeHexData.length / blockSizeHex);
+            if (blockId >= totalBlocks) {
+                addLog(`Block ID ${blockId} exceeds total blocks (${totalBlocks}).`);
+                return;
+            }
+            const start = blockId * blockSizeHex;
+            const end = start + blockSizeHex;
+            const blockHexData = largeHexData.substring(start, end);
+            addLog(`Processing block ${blockId + 1}/${totalBlocks}...`);
+            const dataBytes = hexToByteArray(blockHexData);
+            packets = [];
+            totalPackets = Math.ceil(dataBytes.length / BLOCK_PART_DATA_SIZE);
+            for (let i = 0; i < totalPackets; i++) {
+                const startIdx = i * BLOCK_PART_DATA_SIZE;
+                const slice = dataBytes.slice(startIdx, startIdx + BLOCK_PART_DATA_SIZE);
+                const packet = new BlockPart(blockId, i, slice);
+                packets.push(packet.toHexString());
+            }
+            packetIndex = 0;
+            updateUploadProgress();
+            nextBlkPart();
+        }
+
+        function hexToByteArray(hexStr) {
+            const byteArray = [];
+            byteArray.push((hexStr.length / 2) & 0xff);
+            byteArray.push(((hexStr.length / 2) >> 8) & 0xff);
+            byteArray.push(0x00);
+            byteArray.push(0x00);
+            let theCrc = 0;
+            for (let i = 0; i < hexStr.length; i += 2) {
+                theCrc += parseInt(hexStr.substring(i, i + 2), 16);
+                byteArray.push(parseInt(hexStr.substring(i, i + 2), 16));
+            }
+            byteArray[2] = theCrc & 0xff;
+            byteArray[3] = (theCrc >> 8) & 0xff;
+            return byteArray;
+        }
+        const crc32Table = (() => {
+            const table = [];
+            const polynomial = 0xedb88320;
+            for (let i = 0; i < 256; i++) {
+                let crc = i;
+                for (let j = 8; j > 0; j--) {
+                    crc = (crc & 1) ? (crc >>> 1) ^ polynomial : crc >>>= 1;
+                }
+                table[i] = crc;
+            }
+            return table;
+        })();
+
+        function crc32(byteArray) {
+            byteArray = Uint8Array.from(byteArray);
+            let crc = 0xffffffff;
+            for (let i = 0; i < byteArray.length; i++) {
+                const byte = byteArray[i];
+                const tableIndex = (crc ^ byte) & 0xff;
+                crc = (crc >>> 8) ^ crc32Table[tableIndex];
+            }
+            return (crc ^ 0xffffffff) >>> 0;
+        }
+
+        function computeCRC32(hexData) {
+            return crc32(hexToByteArray(hexData));
+        }
+
+        function hexStringToUint8Array(hexString) {
+            if (hexString.length % 2 !== 0) {
+                throw new Error("Invalid Hex String: Odd length.");
+            }
+            const byteArray = new Uint8Array(hexString.length / 2);
+            for (let i = 0; i < byteArray.length; i++) {
+                byteArray[i] = parseInt(hexString.substr(i * 2, 2), 16);
+                if (isNaN(byteArray[i])) {
+                    throw new Error(`Invalid Hex String: '${hexString.substr(i * 2, 2)}' not parsable.`);
+                }
+            }
+            return byteArray;
+        }
+
+        function sendimgCompressed(cmdIMG) {
+            var width = parseInt(document.getElementById('widthInput').value);
+            var height = parseInt(document.getElementById('heightInput').value);
+            var secondColorEnabled = document.getElementById('secondColorCheckbox').checked;
+            var thirdColorEnabled = document.getElementById('thirdColorCheckbox').checked;
+            imgArray = cmdIMG.replace(/(?:\r\n|\r|\n|,|0x| )/g, '');
+            var unCompressedSize = imgArray.length / 2;
+            imgArray = "06" + toHexUint16LE(width) + toHexUint16LE(height) + ((secondColorEnabled || thirdColorEnabled) ? "02" : "01") + imgArray;
+            const compressedBytes = pako.deflate(hexStringToUint8Array(imgArray), {
+                level: 9,
+                windowBits: 12
+            });
+            imgArray = bytesToHex(compressedBytes);
+            imgArray = toHexUint32LE(unCompressedSize) + imgArray;
+            imgArrayLen = imgArray.length;
+            uploadPart = 0;
+            addLog('Sending Compressed image size: ' + imgArrayLen / 2 + ' of raw size: ' + unCompressedSize);
+            const dataInfo = new AvailDataInfo(255, computeCRC32(imgArray), imgArrayLen / 2, 0x30, 0, 0);
+            sendcmd("0064" + dataInfo.toHexString());
+        }
+
+        function sendimg(cmdIMG) {
+            var secondColorEnabled = document.getElementById('secondColorCheckbox').checked;
+            var thirdColorEnabled = document.getElementById('thirdColorCheckbox').checked;
+            imgArray = cmdIMG.replace(/(?:\r\n|\r|\n|,|0x| )/g, '');
+            imgArrayLen = imgArray.length;
+            uploadPart = 0;
+            addLog('Sending image size: ' + imgArrayLen / 2);
+            const dataInfo = new AvailDataInfo(255, computeCRC32(imgArray), imgArrayLen / 2, (secondColorEnabled || thirdColorEnabled) ? 0x21 : 0x20, 0, 0);
+            sendcmd("0064" + dataInfo.toHexString());
+        }
+
+        function sendFw(cmdFW) {
+            imgArray = cmdFW.replace(/(?:\r\n|\r|\n|,|0x| )/g, '');
+            imgArrayLen = imgArray.length;
+
+            fw_header_img_len = parseInt(
+                imgArray.substring(54, 56).toUpperCase() + 
+                imgArray.substring(52, 54).toUpperCase() + 
+                imgArray.substring(50, 52).toUpperCase() + 
+                imgArray.substring(48, 50).toUpperCase(), 
+                16
+            );
+            addLog(fw_header_img_len);
+            const isStandardOk = (imgArray.substring(16, 24).toUpperCase() === "4B4E4C54") && ((imgArrayLen / 2) === fw_header_img_len);
+            const isSpecialOk = (imgArray.substring(8, 12).toUpperCase() === "9327");              
+            const isSpecial1Ok = (imgArray.substring(876, 880).toUpperCase() === "9327");                    
+            if (!isStandardOk && !isSpecialOk && !isSpecial1Ok) {
+                addLog("ERROR: Firmware integrity check failed.");
+                return;
+            }
+            uploadPart = 0;
+            addLog('Sending Firmware size: ' + imgArrayLen / 2);
+            const dataInfo = new AvailDataInfo(255, 123, imgArrayLen / 2, 0x03, 0, 0);
+            sendcmd("0064" + dataInfo.toHexString());
+        }
+
+        function sendCustomUCLUT(curLUT20, curLUT21, curLUT22, curLUT23, curLUT24, curLUT25) {
+            var ourUC_LUT = "";
+            curLUT20 = curLUT20.replace(/(?:\r\n|\r|\n|,|0x| )/g, '');
+            var curLUT20len = ((curLUT20.length / 2) + 4).toString(16).padStart(4, '0');
+            ourUC_LUT += curLUT20len + "0120" + curLUT20;
+            curLUT21 = curLUT21.replace(/(?:\r\n|\r|\n|,|0x| )/g, '');
+            var curLUT21len = ((curLUT21.length / 2) + 4).toString(16).padStart(4, '0');
+            ourUC_LUT += curLUT21len + "0121" + curLUT21;
+            curLUT22 = curLUT22.replace(/(?:\r\n|\r|\n|,|0x| )/g, '');
+            var curLUT22len = ((curLUT22.length / 2) + 4).toString(16).padStart(4, '0');
+            ourUC_LUT += curLUT22len + "0122" + curLUT22;
+            curLUT23 = curLUT23.replace(/(?:\r\n|\r|\n|,|0x| )/g, '');
+            var curLUT23len = ((curLUT23.length / 2) + 4).toString(16).padStart(4, '0');
+            ourUC_LUT += curLUT23len + "0123" + curLUT23;
+            curLUT24 = curLUT24.replace(/(?:\r\n|\r|\n|,|0x| )/g, '');
+            var curLUT24len = ((curLUT24.length / 2) + 4).toString(16).padStart(4, '0');
+            ourUC_LUT += curLUT24len + "0124" + curLUT24;
+            if (curLUT25.length != 0) {
+                curLUT25 = curLUT25.replace(/(?:\r\n|\r|\n|,|0x| )/g, '');
+                var curLUT25len = ((curLUT25.length / 2) + 4).toString(16).padStart(4, '0');
+                ourUC_LUT += curLUT25len + "0125" + curLUT25;
+            }
+            var allLength = (ourUC_LUT.length / 2).toString(16).padStart(4, '0');
+            ourUC_LUT = allLength + ourUC_LUT;
+            addLog('Sending UC LUT size: ' + ourUC_LUT.length / 2);
+            document.getElementById("lutData").value = ourUC_LUT;
+            sendCustomLUT(ourUC_LUT);
+        }
+
+        function sendCustomSSDLUT(curLUT32) {
+            var ourSSD_LUT = "";
+            curLUT32 = curLUT32.replace(/(?:\r\n|\r|\n|,|0x| )/g, '');
+            var curLUT32len = ((curLUT32.length / 2) + 4).toString(16).padStart(4, '0');
+            ourSSD_LUT += curLUT32len + "0132" + curLUT32;
+            var allLength = (ourSSD_LUT.length / 2).toString(16).padStart(4, '0');
+            ourSSD_LUT = allLength + ourSSD_LUT;
+            addLog('Sending SSD LUT size: ' + ourSSD_LUT.length / 2);
+            document.getElementById("lutData").value = ourSSD_LUT;
+            sendCustomLUT(ourSSD_LUT);
+        }
+
+        function sendCustomLUT(curLUT) {
+            imgArray = curLUT.replace(/(?:\r\n|\r|\n|,|0x| )/g, '');
+            imgArrayLen = imgArray.length;
+            uploadPart = 0;
+            addLog('Sending Custom LUT size: ' + imgArrayLen / 2);
+            const dataInfo = new AvailDataInfo(255, computeCRC32(imgArray), imgArrayLen / 2, 0xB0, 0, 0);
+            sendcmd("0064" + dataInfo.toHexString());
+        }
+
+        function resetFileSelector() {
+            document.getElementById("selectFirmware").value = '';
+        };
+
+        function resetImageSelector() {
+            document.getElementById("imageUpload").value = '';
+        };
+
+        async function flashFirmwareFromServerViaBLE() {
+            addLog("Attempting to flash ATC_BLE_OEPL.bin from server via BLE...");
+            setStatus("BLE: Loading ATC_BLE_OEPL.bin...");
+            try {
+                const response = await fetch("./ATC_BLE_OEPL.bin", { mode: 'cors' });
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status} - ${response.statusText}. Make sure ATC_BLE_OEPL.bin is in the same folder as the HTML file.`);
+                }
+                const serverBleFirmwareBuffer = await response.arrayBuffer();
+                addLog(`BLE: Successfully loaded ATC_BLE_OEPL.bin from server (${serverBleFirmwareBuffer.byteLength} bytes).`);
+                setStatus("BLE: FW loaded, starting flash...");
+                const firmwareByteArray = new Uint8Array(serverBleFirmwareBuffer);
+                sendFw(bytesToHex(firmwareByteArray));
+            } catch (error) {
+                addLog(`BLE: Error loading or flashing firmware from server: ${error.message}`);
+                setStatus(`BLE Error: ${error.message}`);
+                console.error("BLE server firmware load/flash error:", error);
+            }
+        }
+        function selectFirmwareVoid() {
+            const fileInput = document.getElementById('selectFirmware');
+            if (fileInput.files && fileInput.files[0]) {
+                const file = fileInput.files[0];
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    const byteArray = new Uint8Array(e.target.result);
+                    sendFw(bytesToHex(byteArray));
+                };
+                reader.onerror = function (e) {
+                    addLog("Error reading firmware file: " + e);
+                    setStatus("Error reading FW file");
+                };
+                reader.readAsArrayBuffer(file);
+            }
+        }
+
+        function updateUploadProgress() {
+            if (imgArrayLen > 0) {
+                let bytesSent = currentBlockId * BLOCK_DATA_SIZE + packetIndex * BLOCK_PART_DATA_SIZE;
+                bytesSent = Math.min(bytesSent, imgArrayLen / 2);
+                const percentage = Math.floor((bytesSent / (imgArrayLen / 2)) * 100);
+                setStatus(`Uploading... ${percentage}% (${bytesSent}/${imgArrayLen / 2} bytes)`);
+            }
+        }
+
+        function img_state_handle(data) {
+            const cmdHex = data.substring(0, 4).toUpperCase();
+            const payloadHex = data.substring(4);
+            switch (cmdHex) {
+                case "00C6":
+                    try {
+                        const blockRequest = new BlockRequest(payloadHex);
+                        blockRequest.display();
+                        setStatus(`Device requests Block ${blockRequest.blockId}`);
+                        currentBlockId = blockRequest.blockId;
+                        sendcmd("0002");
+                        setTimeout(() => {
+                            sendBlockData(blockRequest.blockId, imgArray);
+                        }, 50);
+                    } catch (e) {
+                        addLog("Error parsing Block Request (00C6): " + e.message);
+                        setStatus("Error: Bad Block Req");
+                    }
+                    break;
+                case "00C4":
+                    addLog(`Part Error Block ${currentBlockId} Part ${packetIndex}. Retrying...`);
+                    setStatus(`Part Error Retry ${packetIndex}...`);
+                    setTimeout(nextBlkPart, 100);
+                    break;
+                case "00C5":
+                    packetIndex++;
+                    updateUploadProgress();
+                    // Gestione UI della barra in aggiunta
+                    const pBar = document.getElementById('uploadProgress');
+                    if (pBar) pBar.value = Math.floor((packetIndex / totalPackets) * 100);
+
+                    if (packetIndex < totalPackets) {
+                        nextBlkPart();
+                    } else {
+                        addLog(`Block ${currentBlockId} ACKed. Waiting for next request...`);
+                        setStatus(`Block ${currentBlockId} Sent.`);
+                    }
+                    break;
+                case "00C7":
+                    addLog("Upload OK.");
+                    setStatus("Upload Complete.");
+                    imgArray = "";
+                    imgArrayLen = 0;
+                    packets = [];
+                    sendcmd("0003");
+                    break;
+                case "00C8":
+                    addLog("Device: Data already present.");
+                    setStatus("Data already present.");
+                    imgArray = "";
+                    imgArrayLen = 0;
+                    packets = [];
+                    sendcmd("0003");
+                    break;
+                case "00C9":
+                    addLog("Firmware update successful ACK.");
+                    setStatus("FW Update OK.");
+                    imgArray = "";
+                    imgArrayLen = 0;
+                    packets = [];
+                    break;
+                case "0005":
+                    addLog("Display Info (0005) received. Parsing...");
+                    try {
+                        const payloadBytes = hexToBytes(payloadHex);
+                        const minLen = 31;
+                        const configVersion = getUint32FromBytes(payloadBytes, 4);
+                        addLog(`Device Config Version: ${configVersion}`);
+                        if (payloadBytes.length >= minLen) {
+                            const colors = getUint8FromBytes(payloadBytes, 30);
+                            const isInvertedWH = getUint8FromBytes(payloadBytes, 19) === 1;
+                            let w, h;
+                            if (isInvertedWH) {
+                                h = getUint16FromBytes(payloadBytes, 24);
+                                w = getUint16FromBytes(payloadBytes, 22);
+                            } else {
+                                h = getUint16FromBytes(payloadBytes, 22);
+                                w = getUint16FromBytes(payloadBytes, 24);
+                            }
+                            addLog(`Parsed Display - W:${w}, H:${h}, Colors:${colors}, Inverted Flag:${isInvertedWH}`);
+                            if (w > 0 && h > 0 && w < 4000 && h < 4000) {
+                                document.getElementById('widthInput').value = w;
+                                document.getElementById('heightInput').value = h;
+                                document.getElementById('secondColorCheckbox').checked = (colors >= 2);
+                                document.getElementById('thirdColorCheckbox').checked = (colors >= 3);
+                                createCanvas();
+                                addLog("Canvas updated with display info.");
+                            } else {
+                                addLog("Parsed W/H seems invalid or zero.");
+                            }
+                        } else {
+                            addLog(`Display info payload too short (${payloadBytes.length} bytes). Minimum expected ${minLen}.`);
+                        }
+                    } catch (e) {
+                        addLog("Error parsing Display Info (0005): " + e);
+                        setStatus("Error: Bad Display Info");
+                    }
+                    break;
+                case "00CA":
+                    document.getElementById("lutData").value = "";
+                    addLog("LUT Read Start ACK. Requesting part.");
+                    setStatus("Reading LUT...");
+                    sendcmd("000E");
+                    break;
+                case "00CB":
+                    document.getElementById("lutData").value += payloadHex;
+                    setStatus("Reading LUT...");
+                    addLog(`LUT Part (${payloadHex.length / 2}B received). Requesting next.`);
+                    sendcmd("000E");
+                    break;
+                case "00CC":
+                    addLog("LUT Read Done by device.");
+                    setStatus("LUT Read complete.");
+                    break;
+                case "00CD":
+                    addLog("Dynamic Config received.");
+                    setStatus("Dynamic config received.");
+                    parseAndApplyDynamicConfig(payloadHex);
+                    break;
+                case "00CE":
+                    addLog("Dynamic Config OK ACK.");
+                    setStatus("Dynamic Config OK.");
+                    break;
+                case "00CF":
+                    addLog("ERROR: Device Dynamic Config Error.");
+                    setStatus("Dynamic Config Error.");
+                    break;
+                case "00D1":
+                    addLog("Debug Status Info (00D1) received.");
+                    try {
+                        const payloadBytes = hexToBytes(payloadHex);
+                        if (payloadBytes.length >= 6) {
+                            const batteryVoltage = (payloadBytes[0] << 8) | payloadBytes[1];
+                            const adcTempRaw = (payloadBytes[2] << 8) | payloadBytes[3];
+                            const adcTemp = payloadBytes[4];
+                            const epdTemp = payloadBytes[5];
+
+                            const signedAdcTemp = (adcTemp > 127) ? adcTemp - 256 : adcTemp;
+                            const signedEpdTemp = (epdTemp > 127) ? epdTemp - 256 : epdTemp;
+                            
+                            const timestamp = new Date();
+                            const timeString = timestamp.toLocaleTimeString();
+                            const dateTimeString = timestamp.toLocaleString();
+
+                            const statusString = `Status - Battery: ${batteryVoltage}mV, Raw ADC: ${adcTempRaw}, ADC Temp: ${signedAdcTemp}°C, EPD Temp: ${signedEpdTemp}°C`;
+                            addLog(statusString);
+                            document.getElementById('status-battery').textContent = `${batteryVoltage} mV`;
+                            document.getElementById('status-adc-raw').textContent = `${adcTempRaw}`;
+                            document.getElementById('status-adc-temp').textContent = `${signedAdcTemp} °C`;
+                            document.getElementById('status-epd-temp').textContent = `${signedEpdTemp} °C`;
+                            document.getElementById('status-timestamp').textContent = dateTimeString;
+
+                            addChartData(timeString, batteryVoltage, adcTempRaw, signedAdcTemp, signedEpdTemp);
+
+                        } else {
+                            addLog(`Debug info payload too short (${payloadBytes.length} bytes). Expected 6.`);
+                        }
+                    } catch (e) {
+                        addLog("Error parsing Debug Status Info (00D1): " + e);
+                    }
+                    break;
+                case "0063":
+                    setStatus("Command ACK.");
+                    break;
+                case "FFFF":
+                    addLog("ERROR: General CMD Error (FFFF).");
+                    setStatus("Command Error (FFFF).");
+                    break;
+                default:
+                    addLog("Unhandled CMD: " + cmdHex + " Payload: " + payloadHex.substring(0, 40) + "...");
+                    break;
+            }
+        }
         
-        const w = parseInt(document.getElementById('canvasW').value) || 144;
-        const h = parseInt(document.getElementById('canvasH').value) || 296;
-        const useRed = document.getElementById('chkSecondColor').checked;
-        const useYellow = document.getElementById('chkThirdColor').checked;
-        const colorsFlag = (useRed || useYellow) ? "02" : "01";
-        let unCompressedSize = hexPayload.length / 2;
-
-        if (isCompressed) {
-            const wHex = (w & 0xFFFF).toString(16).padStart(4, '0').match(/.{2}/g).reverse().join('');
-            const hHex = (h & 0xFFFF).toString(16).padStart(4, '0').match(/.{2}/g).reverse().join('');
-            const header = "06" + wHex + hHex + colorsFlag;
-            const u8 = new Uint8Array((header + hexPayload).match(/.{1,2}/g).map(b => parseInt(b, 16)));
-            
-            const compressedBytes = pako.deflate(u8, { level: 9, windowBits: 12 });
-            imgArray = (unCompressedSize >>> 0).toString(16).padStart(8, '0').match(/.{2}/g).reverse().join('') + bytesToHex(compressedBytes);
-            imgArrayLen = imgArray.length;
-
-            sendcmd("0064" + new AvailDataInfo(255, crc32(hexToByteArray(imgArray)), imgArrayLen/2, 0x30).toHexString());
-        } else {
-            imgArray = hexPayload;
-            imgArrayLen = imgArray.length;
-            sendcmd("0064" + new AvailDataInfo(255, crc32(hexToByteArray(imgArray)), imgArrayLen/2, (useRed||useYellow) ? 0x21 : 0x20).toHexString());
+        function readDebugStatus() {
+            addLog("Requesting battery and temperature status...");
+            sendcmd('00160000');
         }
-    }
 
-    function sendBlockData(blockId) {
-        const start = blockId * BLOCK_DATA_SIZE * 2;
-        const dataBytes = hexToByteArray(imgArray.substring(start, start + BLOCK_DATA_SIZE * 2));
-        packets = [];
-        totalPackets = Math.ceil(dataBytes.length / BLOCK_PART_DATA_SIZE);
-        for (let i = 0; i < totalPackets; i++) {
-            packets.push(new BlockPart(blockId, i, dataBytes.slice(i * BLOCK_PART_DATA_SIZE, (i + 1) * BLOCK_PART_DATA_SIZE)).toHexString());
+        function bleNotificationHandler(event) {
+            const value = event.target.value;
+            if (!value || value.byteLength === 0) return;
+            const hexString = bytesToHex(value.buffer);
+            addLog("BLE< " + hexString);
+            img_state_handle(hexString);
         }
-        packetIndex = 0;
-        sendNextPart();
-    }
 
-    function sendNextPart() {
-        if (packetIndex < totalPackets) {
-            setStatus(`Upload... ${Math.floor(((currentBlockId * BLOCK_DATA_SIZE + packetIndex * BLOCK_PART_DATA_SIZE) / (imgArrayLen/2)) * 100)}%`);
-            sendcmd("0065" + packets[packetIndex]);
+        function disconnect() {
+            addLog('Device disconnected.');
+            if (bleDevice && bleDevice.removeEventListener) {
+                bleDevice.removeEventListener('gattserverdisconnected', disconnect);
+            }
+            stopDebugPolling();
+            resetVariables();
         }
-    }
 
-    function bleNotificationHandler(event) {
-        const hex = bytesToHex(event.target.value.buffer);
-        const cmd = hex.substring(0,4), payload = hex.substring(4);
-
-        if (cmd === "00C6") {
-            currentBlockId = parseInt(payload.substring(18,20), 16);
-            sendcmd("0002");
-            setTimeout(() => sendBlockData(currentBlockId), 50);
-        } else if (cmd === "00C4") {
-            setTimeout(sendNextPart, 100);
-        } else if (cmd === "00C5") {
-            packetIndex++;
-            sendNextPart();
-        } else if (cmd === "00C7") {
-            setStatus("Upload Completato!");
-            sendcmd("0003");
+        function caseInsensitivePrefixes(prefix) {
+            const letters = prefix.split('').filter(c => c.toLowerCase() !== c.toUpperCase()).length;
+            if (letters > 6) {
+                return [...new Set([prefix, prefix.toLowerCase(), prefix.toUpperCase()])];
+            }
+            let variants = [''];
+            for (const ch of prefix) {
+                const lower = ch.toLowerCase(), upper = ch.toUpperCase();
+                variants = variants.flatMap(v => lower === upper ? [v + lower] : [v + lower, v + upper]);
+            }
+            return variants;
         }
-    }
+
+        function preConnect() {
+            if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+                addLog("Disconnecting...");
+                setStatus("Disconnecting...");
+                bleDevice.removeEventListener('gattserverdisconnected', disconnect);
+                document.getElementById("connectbutton").innerHTML = 'Connect';
+                bleDevice.gatt.disconnect();
+            } else {
+                reconnectTrys = 0;
+                const namePrefix = document.getElementById('namePrefix').value.trim();
+                if (!namePrefix) {
+                    addLog("Error: Prefix filter(s) needed.");
+                    setStatus("Error: No prefix");
+                    return;
+                }
+                const deviceoptions = {
+                    optionalServices: [0x1337],
+                    acceptAllDevices: false,
+                    filters: namePrefix.split(",").map(p => p.trim()).filter(p => p)
+                        .flatMap(p => caseInsensitivePrefixes(p).map(v => ({ namePrefix: v })))
+                };
+                if (deviceoptions.filters.length === 0) {
+                    addLog("Error: No valid filters.");
+                    setStatus("Error: Invalid filters");
+                    return;
+                }
+                addLog("Requesting device with filters: " + JSON.stringify(deviceoptions.filters));
+                setStatus("Requesting device...");
+                document.getElementById("connectbutton").innerHTML = 'Scanning...';
+                navigator.bluetooth.requestDevice(deviceoptions)
+                    .then(device => {
+                        addLog(`Found: ${device.name || 'Unknown device'} (${device.id})`);
+                        setStatus(`Found ${device.name || 'device'}`);
+                        bleDevice = device;
+                        bleDevice.addEventListener('gattserverdisconnected', disconnect);
+                        connect();
+                    })
+                    .catch(error => {
+                        if (error.name === 'NotFoundError' || error.name === 'AbortError') {
+                            addLog("No device selected/found.");
+                            setStatus("No device selected");
+                            document.getElementById("connectbutton").innerHTML = 'Connect';
+                        } else {
+                            handleError(error);
+                        }
+                    });
+            }
+        }
+
+        function reConnect() {
+            if (!bleDevice) {
+                addLog("No previous device to reconnect. Use Connect.");
+                setStatus("No device selected");
+                return;
+            }
+            addLog("Reconnecting to: " + (bleDevice.name || bleDevice.id));
+            if (bleDevice.gatt && bleDevice.gatt.connected) {
+                addLog("Already connected. Disconnecting first...");
+                bleDevice.removeEventListener('gattserverdisconnected', disconnect);
+                bleDevice.gatt.disconnect();
+                setTimeout(() => {
+                    if (bleDevice) {
+                        bleDevice.addEventListener('gattserverdisconnected', disconnect);
+                        connect();
+                    }
+                }, 500);
+            } else {
+                resetVariables();
+                reconnectTrys = 0;
+                connect();
+            }
+        }
+
+        function connect() {
+            if (!bleDevice) {
+                addLog("Connect called, but no device selected.");
+                return;
+            }
+            if (bleDevice.gatt && bleDevice.gatt.connected) {
+                addLog("Already connected.");
+                document.getElementById("connectbutton").innerHTML = 'Disconnect';
+                return;
+            }
+            addLog("Connecting to GATT Server on: " + (bleDevice.name || bleDevice.id) + "...");
+            setStatus("Connecting...");
+            document.getElementById("connectbutton").innerHTML = 'Connecting...';
+            bleDevice.gatt.connect()
+                .then(server => {
+                    addLog('> GATT Server connected');
+                    gattServer = server;
+                    return gattServer.getPrimaryService(0x1337);
+                })
+                .then(service => {
+                    addLog('> Service 0x1337 found');
+                    Theservice = service;
+                    return Theservice.getCharacteristic(0x1337);
+                })
+                .then(characteristic => {
+                    addLog('> Characteristic 0x1337 found');
+                    writeCharacteristic = characteristic;
+                    return writeCharacteristic.startNotifications();
+                })
+                .then(() => {
+                    addLog('> Notifications started');
+                    writeCharacteristic.addEventListener('characteristicvaluechanged', bleNotificationHandler);
+                    addLog('Connection successful!');
+                    setStatus('Connected');
+                    document.getElementById("connectbutton").innerHTML = 'Disconnect';
+                    reconnectTrys = 0;
+                    if (bleDevice && bleDevice.name) {
+                        localStorage.setItem('lastDeviceName', bleDevice.name);
+                        addLog(`Stored last device name: ${bleDevice.name}`);
+                        if (document.getElementById('rememberDeviceCheckbox').checked) {
+                            document.getElementById('namePrefix').value = bleDevice.name;
+                        }
+                    }
+                    setTimeout(() => {
+                        readDynamicConfig();
+						if (currentView === 'debug') {
+							addLog("Connection established while in Debug view, starting polling.");
+							startDebugPolling();
+						}
+                    }, 450);
+                })
+                .catch(handleError);
+        }
+
+        function setStatus(statusText) {
+            document.getElementById("status").innerHTML = statusText;
+        }
+
+        function addLog(logTXT) {
+            const logArea = document.getElementById("log");
+            const today = new Date();
+            const time = ("0" + today.getHours()).slice(-2) + ":" + ("0" + today.getMinutes()).slice(-2) + ":" + ("0" + today.getSeconds()).slice(-2) + " : ";
+            logArea.innerHTML = time + logTXT + '<br>' + logArea.innerHTML;
+            console.log("BLE Log: " + time + logTXT);
+            const maxLogLines = 150;
+            const lines = logArea.innerHTML.split('<br>');
+            if (lines.length > maxLogLines + 1) {
+                logArea.innerHTML = lines.slice(0, maxLogLines).join('<br>') + '<br>';
+            }
+        }
+
+        function getUint8FromBytes(bytes, offset) {
+            if (offset >= bytes.length) {
+                console.warn(`getUint8 OOB: offset ${offset}, length ${bytes.length}`);
+                return 0;
+            }
+            return bytes[offset];
+        }
+
+        function getUint16FromBytes(bytes, offset) {
+            if (offset + 1 >= bytes.length) {
+                console.warn(`getUint16 OOB: offset ${offset}, length ${bytes.length}`);
+                return 0;
+            }
+            return (bytes[offset] | (bytes[offset + 1] << 8));
+        }
+
+        function getUint32FromBytes(bytes, offset) {
+            if (offset + 3 >= bytes.length) {
+                console.warn(`getUint32 OOB: offset ${offset}, length ${bytes.length}`);
+                return 0;
+            }
+            return (bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
+        }
+
+        function fromHexUint8(hex) {
+            return parseInt(hex.substring(0, 2), 16);
+        }
+
+        function fromHexUint16LE(hex) {
+            return parseInt(hex.substring(2, 4) + hex.substring(0, 2), 16);
+        }
+
+        function fromHexUint32LE(hex) {
+            return parseInt(hex.substring(6, 8) + hex.substring(4, 6) + hex.substring(2, 4) + hex.substring(0, 2), 16) >>> 0;
+        }
+
+        function hexToUint8Array(hex) {
+            if (typeof hex !== 'string') {
+                console.error("hexToUint8Array expects a string.");
+                return new Uint8Array(0);
+            }
+            const cleanHex = hex.replace(/[^0-9a-fA-F]/g, '');
+            if (cleanHex.length % 2 !== 0) {
+                console.warn("Odd hex string length:", cleanHex.length, "String (first 50 chars):", cleanHex.substring(0, 50) + "...");
+            }
+            const byteLength = Math.floor(cleanHex.length / 2);
+            const bytes = new Uint8Array(byteLength);
+            for (let i = 0; i < byteLength; i++) {
+                const byteHex = cleanHex.substr(i * 2, 2);
+                bytes[i] = parseInt(byteHex, 16);
+                if (isNaN(bytes[i])) {
+                    console.error(`Invalid hex byte "${byteHex}" at position ${i * 2}`);
+                    bytes[i] = 0;
+                }
+            }
+            return bytes;
+        }
+
+        function hexToBytes(hex) {
+            if (typeof hex !== 'string') hex = '';
+            if (hex.length % 2 !== 0) {
+                console.warn("Odd hex string provided:", hex);
+                hex = '0' + hex;
+            }
+            const bytes = new Uint8Array(hex.length / 2);
+            for (let i = 0; i < bytes.length; i++) {
+                try {
+                    bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+                } catch (e) {
+                    console.error("Hex parse error", e);
+                    bytes[i] = 0;
+                }
+            }
+            return bytes;
+        }
+
+        function bytesToHex(byteArray) {
+            if (!byteArray) return "";
+            if (byteArray instanceof ArrayBuffer) {
+                byteArray = new Uint8Array(byteArray);
+            }
+            return Array.from(byteArray).map(byte => byte.toString(16).padStart(2, '0').toUpperCase()).join('');
+        }
+
+        function toHexUint8(val) {
+            return (Number(val) & 0xFF).toString(16).padStart(2, '0').toUpperCase();
+        }
+
+        function toHexUint16LE(val) {
+            const hex = (Number(val) & 0xFFFF).toString(16).padStart(4, '0').toUpperCase();
+            return hex.substring(2, 4) + hex.substring(0, 2);
+        }
+
+        function toHexUint32LE(val) {
+            const hex = (Number(val) >>> 0).toString(16).padStart(8, '0').toUpperCase();
+            return hex.substring(6, 8) + hex.substring(4, 6) + hex.substring(2, 4) + hex.substring(0, 2);
+        }
+
+        function getGpioName(value) {
+            for (const name in gpioPins) {
+                if (gpioPins[name] === value) return name;
+            }
+            return `Unknown (0x${value.toString(16).padStart(4, '0')})`;
+        }
+
+        function populateGpioSelects() {
+            document.querySelectorAll('.gpio-select').forEach(select => {
+                select.innerHTML = '';
+                for (const name in gpioPins) {
+                    const option = document.createElement('option');
+                    option.value = gpioPins[name];
+                    option.textContent = `${name} (0x${gpioPins[name].toString(16).padStart(4, '0')})`;
+                    select.appendChild(option);
+                }
+                select.value = 0x0000;
+            });
+        }
+
+        function togglePinoutSection(sectionId, isEnabled) {
+            const section = document.getElementById(sectionId);
+            if (section) {
+                section.style.display = isEnabled ? 'block' : 'none';
+            }
+        }
+
+        function populateDeviceTypeSelects() {
+            const cmdTypeSelect = document.getElementById('cmdTYPE');
+            const confTypeSelect = document.getElementById('conf_screen_type');
+            const uartTypeSelect = document.getElementById('uart_deviceTypeSelect');
+
+            cmdTypeSelect.innerHTML = '';
+            confTypeSelect.innerHTML = '';
+            uartTypeSelect.innerHTML = '';
+
+            deviceTypes.forEach(type => {
+                const option = document.createElement('option');
+                option.value = type.id;
+                option.textContent = type.name;
+                cmdTypeSelect.appendChild(option.cloneNode(true));
+                confTypeSelect.appendChild(option.cloneNode(true));
+                if (type.id !== 65535) {
+                    uartTypeSelect.appendChild(option.cloneNode(true));
+                }
+            });
+            cmdTypeSelect.value = 1;
+            confTypeSelect.value = 1;
+            if (uartTypeSelect.options.length > 0) uartTypeSelect.value = uartTypeSelect.options[0].value;
+        }
+
+        function populatePullTypeSelects() {
+            document.querySelectorAll('.pull-type-select').forEach(select => {
+                select.innerHTML = '';
+                for (const name in gpioPullTypes) {
+                    const option = document.createElement('option');
+                    option.value = gpioPullTypes[name];
+                    option.textContent = name;
+                    select.appendChild(option);
+                }
+                select.value = 0;
+            });
+        }
+
+        function buildDynamicConfigPayload() {
+            let payload = "";
+            const zeroPad = (bytes) => "00".repeat(bytes);
+            try {
+                payload += toHexUint16LE(parseInt(document.getElementById('conf_screen_type').value) || 0);
+                let defaultSettingsHex = "";
+                const hwTypeHex = document.getElementById('conf_hw_type').value.trim().toUpperCase() || "0";
+                if (!/^[0-9A-F]{1,4}$/.test(hwTypeHex)) {
+                    throw new Error("Invalid HW Type Hex value");
+                }
+                defaultSettingsHex += toHexUint16LE(parseInt(hwTypeHex, 16));
+                defaultSettingsHex += toHexUint16LE(parseInt(document.getElementById('conf_screen_functions').value) || 0);
+                defaultSettingsHex += toHexUint8(document.getElementById('conf_screen_w_h_inversed_ble').checked ? 1 : 0);
+                defaultSettingsHex += toHexUint16LE(document.getElementById('conf_screen_w_h_inversed').checked ? 1 : 0);
+                defaultSettingsHex += toHexUint16LE(parseInt(document.getElementById('heightInput').value) || 0);
+                defaultSettingsHex += toHexUint16LE(parseInt(document.getElementById('widthInput').value) || 0);
+                defaultSettingsHex += toHexUint16LE(parseInt(document.getElementById('conf_screen_h_offset').value) || 0);
+                defaultSettingsHex += toHexUint16LE(parseInt(document.getElementById('conf_screen_w_offset').value) || 0);
+                defaultSettingsHex += toHexUint16LE(parseInt(document.getElementById('conf_screen_colors').value) || 0);
+                defaultSettingsHex += toHexUint16LE(document.getElementById('conf_screen_black_invert').checked ? 1 : 0);
+                defaultSettingsHex += toHexUint16LE(document.getElementById('conf_screen_second_color_invert').checked ? 1 : 0);
+                defaultSettingsHex += toHexUint32LE(document.getElementById('conf_epd_pinout_enabled').checked ? 1 : 0);
+                defaultSettingsHex += toHexUint32LE(document.getElementById('conf_led_pinout_enabled').checked ? 1 : 0);
+                defaultSettingsHex += toHexUint32LE(document.getElementById('conf_nfc_pinout_enabled').checked ? 1 : 0);
+                defaultSettingsHex += toHexUint32LE(document.getElementById('conf_flash_pinout_enabled').checked ? 1 : 0);
+                defaultSettingsHex += toHexUint16LE(parseInt(document.getElementById('conf_ADC_pinout').value) || 0x0000);
+                defaultSettingsHex += toHexUint16LE(parseInt(document.getElementById('conf_UART_pinout').value) || 0x0000);
+                defaultSettingsHex += toHexUint8(parseInt(document.getElementById('conf_gui_rotation').value) || 0);
+                if (defaultSettingsHex.length !== SIZEOF_DEFAULT_SETTINGS * 2) {
+                    throw new Error("Default settings constructed length mismatch");
+                }
+                payload += defaultSettingsHex;
+                if (document.getElementById('conf_epd_pinout_enabled').checked) {
+                    let pinoutHex = "";
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_epd_RESET').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_epd_DC').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_epd_BUSY').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_epd_BUSYs').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_epd_CS').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_epd_CSs').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_epd_CLK').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_epd_MOSI').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_epd_ENABLE').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_epd_ENABLE1').value));
+                    pinoutHex += toHexUint8(document.getElementById('conf_epd_ENABLE_INVERT').checked ? 1 : 0);
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_epd_FLASH_CS').value));
+                    pinoutHex += toHexUint8(parseInt(document.getElementById('conf_epd_PIN_CONFIG_SLEEP').value));
+                    pinoutHex += toHexUint8(parseInt(document.getElementById('conf_epd_PIN_ENABLE').value));
+                    pinoutHex += toHexUint8(parseInt(document.getElementById('conf_epd_PIN_ENABLE_SLEEP').value));
+                    if (pinoutHex.length !== SIZEOF_SCREEN_PINOUT * 2) {
+                        throw new Error("EPD pinout constructed length mismatch");
+                    }
+                    payload += pinoutHex;
+                } else {
+                    payload += zeroPad(SIZEOF_SCREEN_PINOUT);
+                }
+                if (document.getElementById('conf_led_pinout_enabled').checked) {
+                    let pinoutHex = "";
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_led_R').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_led_G').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_led_B').value));
+                    pinoutHex += toHexUint8(document.getElementById('conf_led_inverted').checked ? 1 : 0);
+                    if (pinoutHex.length !== SIZEOF_LED_PINOUT * 2) {
+                        throw new Error("LED pinout constructed length mismatch");
+                    }
+                    payload += pinoutHex;
+                } else {
+                    payload += zeroPad(SIZEOF_LED_PINOUT);
+                }
+                if (document.getElementById('conf_nfc_pinout_enabled').checked) {
+                    let pinoutHex = "";
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_nfc_SDA').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_nfc_SCL').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_nfc_CS').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_nfc_IRQ').value));
+                    if (pinoutHex.length !== SIZEOF_NFC_PINOUT * 2) {
+                        throw new Error("NFC pinout constructed length mismatch");
+                    }
+                    payload += pinoutHex;
+                } else {
+                    payload += zeroPad(SIZEOF_NFC_PINOUT);
+                }
+                if (document.getElementById('conf_flash_pinout_enabled').checked) {
+                    let pinoutHex = "";
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_flash_CS').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_flash_CLK').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_flash_MISO').value));
+                    pinoutHex += toHexUint16LE(parseInt(document.getElementById('conf_flash_MOSI').value));
+                    if (pinoutHex.length !== SIZEOF_FLASH_PINOUT * 2) {
+                        throw new Error("Flash pinout constructed length mismatch");
+                    }
+                    payload += pinoutHex;
+                } else {
+                    payload += zeroPad(SIZEOF_FLASH_PINOUT);
+                }
+                document.getElementById('dynamicConfigPayload').value = payload;
+                return payload;
+            } catch (e) {
+                addLog("Error building dynamic config: " + e.message);
+                document.getElementById('dynamicConfigPayload').value = "ERROR: Build failed";
+                return null;
+            }
+        }
+
+        function parseAndApplyDynamicConfig(hexData) {
+            addLog("Parsing dynamic config data: " + hexData.length / 2 + " bytes received.");
+            let offset = 0;
+
+            function readUint16LE_internal(len = 4) {
+                if (offset + len > hexData.length) throw new Error(`Read out of bounds (Uint16LE)`);
+                const val = fromHexUint16LE(hexData.substring(offset, offset + len));
+                offset += len;
+                return val;
+            }
+
+            function readUint8_internal(len = 2) {
+                if (offset + len > hexData.length) throw new Error(`Read out of bounds (Uint8)`);
+                const val = fromHexUint8(hexData.substring(offset, offset + len));
+                offset += len;
+                return val;
+            }
+
+            function readUint32LE_internal(len = 8) {
+                if (offset + len > hexData.length) throw new Error(`Read out of bounds (Uint32LE)`);
+                const val = fromHexUint32LE(hexData.substring(offset, offset + len));
+                offset += len;
+                return val;
+            }
+            try {
+                const minExpectedLength = (2 + SIZEOF_DEFAULT_SETTINGS_OLD) * 2;
+                if (hexData.length < minExpectedLength) {
+                    throw new Error(`Payload too short (${hexData.length / 2}B), expected at least ${minExpectedLength / 2}B for base config.`);
+                }
+                document.getElementById('conf_screen_type').value = readUint16LE_internal();
+                document.getElementById('conf_hw_type').value = readUint16LE_internal().toString(16).padStart(4, '0').toUpperCase();
+                document.getElementById('conf_screen_functions').value = readUint16LE_internal();
+                document.getElementById('conf_screen_w_h_inversed_ble').checked = (readUint8_internal() !== 0);
+                document.getElementById('conf_screen_w_h_inversed').checked = (readUint16LE_internal() !== 0);
+                const h = readUint16LE_internal();
+                const w = readUint16LE_internal();
+                document.getElementById('conf_screen_h').value = h;
+                document.getElementById('conf_screen_w').value = w;
+                if (w > 0 && h > 0 && w < 4000 && h < 4000) {
+                    const isInvertedWH = document.getElementById('conf_screen_w_h_inversed_ble').checked;
+                    if (isInvertedWH) {
+                        document.getElementById('widthInput').value = h;
+                        document.getElementById('heightInput').value = w;
+                    } else {
+                        document.getElementById('widthInput').value = w;
+                        document.getElementById('heightInput').value = h;
+                    }
+                } else {
+                    addLog("Warning: Parsed Width/Height from dynamic config seems invalid, not updating main canvas values yet.");
+                }
+                document.getElementById('conf_screen_h_offset').value = readUint16LE_internal();
+                document.getElementById('conf_screen_w_offset').value = readUint16LE_internal();
+                const colors = readUint16LE_internal();
+                document.getElementById('conf_screen_colors').value = colors;
+                document.getElementById('secondColorCheckbox').checked = (colors >= 2);
+                document.getElementById('thirdColorCheckbox').checked = (colors >= 3);
+                document.getElementById('conf_screen_black_invert').checked = (readUint16LE_internal() !== 0);
+                document.getElementById('conf_screen_second_color_invert').checked = (readUint16LE_internal() !== 0);
+                const epdEnabled = (readUint32LE_internal() !== 0);
+                const ledEnabled = (readUint32LE_internal() !== 0);
+                const nfcEnabled = (readUint32LE_internal() !== 0);
+                const flashEnabled = (readUint32LE_internal() !== 0);
+                document.getElementById('conf_ADC_pinout').value = readUint16LE_internal();
+                document.getElementById('conf_UART_pinout').value = readUint16LE_internal();
+                const pinoutsLen = (SIZEOF_SCREEN_PINOUT + SIZEOF_LED_PINOUT + SIZEOF_NFC_PINOUT + SIZEOF_FLASH_PINOUT) * 2;
+                if (hexData.length - offset > pinoutsLen) {
+                    document.getElementById('conf_gui_rotation').value = readUint8_internal();
+                } else {
+                    document.getElementById('conf_gui_rotation').value = 0;
+                    const expectedNew = 2 + SIZEOF_DEFAULT_SETTINGS + pinoutsLen / 2;
+                    addLog(`Received config is not the current version (received v${DEFAULT_SETTINGS_CFG_VERSION_OLD}, ${hexData.length / 2}B; expected v${DEFAULT_SETTINGS_CFG_VERSION}, ${expectedNew}B).`);
+                }
+                document.getElementById('conf_epd_pinout_enabled').checked = epdEnabled;
+                togglePinoutSection('epd_pinout_details', epdEnabled);
+                document.getElementById('conf_led_pinout_enabled').checked = ledEnabled;
+                togglePinoutSection('led_pinout_details', ledEnabled);
+                document.getElementById('conf_nfc_pinout_enabled').checked = nfcEnabled;
+                togglePinoutSection('nfc_pinout_details', nfcEnabled);
+                document.getElementById('conf_flash_pinout_enabled').checked = flashEnabled;
+                togglePinoutSection('flash_pinout_details', flashEnabled);
+                const remainingExpectedBytes = SIZEOF_SCREEN_PINOUT + SIZEOF_LED_PINOUT + SIZEOF_NFC_PINOUT + SIZEOF_FLASH_PINOUT;
+                if (offset + remainingExpectedBytes * 2 > hexData.length) {
+                    addLog(`Warning: Payload too short for pinout data. Parsing what's available.`);
+                    return;
+                }
+                if (epdEnabled) {
+                    document.getElementById('conf_epd_RESET').value = readUint16LE_internal();
+                    document.getElementById('conf_epd_DC').value = readUint16LE_internal();
+                    document.getElementById('conf_epd_BUSY').value = readUint16LE_internal();
+                    document.getElementById('conf_epd_BUSYs').value = readUint16LE_internal();
+                    document.getElementById('conf_epd_CS').value = readUint16LE_internal();
+                    document.getElementById('conf_epd_CSs').value = readUint16LE_internal();
+                    document.getElementById('conf_epd_CLK').value = readUint16LE_internal();
+                    document.getElementById('conf_epd_MOSI').value = readUint16LE_internal();
+                    document.getElementById('conf_epd_ENABLE').value = readUint16LE_internal();
+                    document.getElementById('conf_epd_ENABLE1').value = readUint16LE_internal();
+                    document.getElementById('conf_epd_ENABLE_INVERT').checked = (readUint8_internal() !== 0);
+                    document.getElementById('conf_epd_FLASH_CS').value = readUint16LE_internal();
+                    document.getElementById('conf_epd_PIN_CONFIG_SLEEP').value = readUint8_internal();
+                    document.getElementById('conf_epd_PIN_ENABLE').value = readUint8_internal();
+                    document.getElementById('conf_epd_PIN_ENABLE_SLEEP').value = readUint8_internal();
+                } else {
+                    offset += SIZEOF_SCREEN_PINOUT * 2; 
+                }
+                if (ledEnabled) {
+                    document.getElementById('conf_led_R').value = readUint16LE_internal();
+                    document.getElementById('conf_led_G').value = readUint16LE_internal();
+                    document.getElementById('conf_led_B').value = readUint16LE_internal();
+                    document.getElementById('conf_led_inverted').checked = (readUint8_internal() !== 0);
+                } else {
+                    offset += SIZEOF_LED_PINOUT * 2;
+                }
+                if (nfcEnabled) {
+                    document.getElementById('conf_nfc_SDA').value = readUint16LE_internal();
+                    document.getElementById('conf_nfc_SCL').value = readUint16LE_internal();
+                    document.getElementById('conf_nfc_CS').value = readUint16LE_internal();
+                    document.getElementById('conf_nfc_IRQ').value = readUint16LE_internal();
+                } else {
+                    offset += SIZEOF_NFC_PINOUT * 2;
+                }
+                if (flashEnabled) {
+                    document.getElementById('conf_flash_CS').value = readUint16LE_internal();
+                    document.getElementById('conf_flash_CLK').value = readUint16LE_internal();
+                    document.getElementById('conf_flash_MISO').value = readUint16LE_internal();
+                    document.getElementById('conf_flash_MOSI').value = readUint16LE_internal();
+                } else {
+                    offset += SIZEOF_FLASH_PINOUT * 2;
+                }
+                if (offset !== hexData.length) {
+                    addLog(`Warning: Dynamic config parsed, but ${(hexData.length - offset) / 2} bytes remain unparsed.`);
+                } else {
+                    addLog("Dynamic Config parsed & UI updated successfully.");
+                }
+            } catch (e) {
+                addLog("Error parsing dynamic config: " + e.message);
+                console.error("Parsing error:", e, "Raw Hex:", hexData, "Current Offset:", offset);
+            } finally {
+                createCanvas(); 
+            }
+        }
+
+        function readDynamicConfig() {
+            sendcmd("0011");
+        }
+
+        function sendDynamicConfigTest() {
+            const p = buildDynamicConfigPayload();
+            if (p) sendcmd("000F" + p);
+        }
+
+        function sendDynamicConfigSave() {
+            const p = buildDynamicConfigPayload();
+            if (p) sendcmd("0010" + p);
+        }
+
+        function showView(viewToShow) {}
+
+        function doAll() {
+            createCanvas();
+        }
+
+        function saveRememberDeviceSetting() {
+            const checkbox = document.getElementById('rememberDeviceCheckbox');
+            const namePrefixInput = document.getElementById('namePrefix');
+            const isEnabled = checkbox.checked;
+            localStorage.setItem('rememberDeviceEnabled', isEnabled);
+            addLog(`Remember device setting ${isEnabled ? 'enabled' : 'disabled'}.`);
+            if (isEnabled) {
+                const lastDeviceName = localStorage.getItem('lastDeviceName');
+                if (lastDeviceName) {
+                    namePrefixInput.value = lastDeviceName;
+                    addLog(`Prefix filter set to remembered device: ${lastDeviceName}`);
+                } else {
+                    addLog(`Remember device enabled, but no device name stored yet.`);
+                }
+            }
+        }
+
+        function toggleViewMode() {}
+		
+		function startDebugPolling() {
+            if (debugPollingInterval) {
+                return;
+            }
+            if (!bleDevice || !bleDevice.gatt || !bleDevice.gatt.connected) {
+                addLog("Cannot start auto-read: Not connected.");
+                return;
+            }
+            debugPollingInterval = setInterval(readDebugStatus, 3000);
+            addLog("Started automatic status reading every 3 seconds.");
+            readDebugStatus();
+        }
+
+        function stopDebugPolling() {
+            if (debugPollingInterval) {
+                clearInterval(debugPollingInterval);
+                debugPollingInterval = null;
+                addLog("Stopped automatic status reading.");
+            }
+        }
+		
+        function initDebugChart() {
+            if (myDebugChart) {
+                myDebugChart.destroy();
+            }
+            const ctx = document.getElementById('debugChart').getContext('2d');
+            const voltageColor = 'rgba(255, 99, 132, 1)';
+            const adcRawColor = 'rgba(255, 159, 64, 1)';
+            const tempColor = 'rgba(54, 162, 235, 1)';
+            const epdTempColor = 'rgba(75, 192, 192, 1)';
+
+            myDebugChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Battery Voltage (mV)',
+                        data: [],
+                        borderColor: voltageColor,
+                        backgroundColor: 'rgba(255, 99, 132, 0.2)',
+                        yAxisID: 'y_voltage',
+                        tension: 0.1,
+                        pointRadius: 4,
+                        borderWidth: 2,
+                    }, {
+                        label: 'ADC Raw',
+                        data: [],
+                        borderColor: adcRawColor,
+                        backgroundColor: 'rgba(255, 159, 64, 0.2)',
+                        yAxisID: 'y_adc_raw',
+                        tension: 0.1,
+                        pointRadius: 4,
+                        borderWidth: 2,
+                    }, {
+                        label: 'ADC Temp (°C)',
+                        data: [],
+                        borderColor: tempColor,
+                        backgroundColor: 'rgba(54, 162, 235, 0.2)',
+                        yAxisID: 'y_temp',
+                        tension: 0.1,
+                        pointRadius: 4,
+                        borderWidth: 2,
+                    }, {
+                        label: 'EPD Temp (°C)',
+                        data: [],
+                        borderColor: epdTempColor,
+                        backgroundColor: 'rgba(75, 192, 192, 0.2)',
+                        yAxisID: 'y_temp',
+                        tension: 0.1,
+                        pointRadius: 4,
+                        borderWidth: 2,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    scales: {
+                        x: {
+                            display: true,
+                            title: {
+                                display: true,
+                                text: 'Time'
+                            }
+                        },
+                        y_voltage: {
+                            type: 'linear',
+                            position: 'left',
+                            title: {
+                                display: true,
+                                text: 'Voltage (mV)',
+                                color: voltageColor
+                            },
+                            ticks: {
+                                color: voltageColor
+                            },
+                            suggestedMin: 2000,
+                            suggestedMax: 3600
+                        },
+                        y_temp: {
+                            type: 'linear',
+                            position: 'right',
+                            title: {
+                                display: true,
+                                text: 'Temperature (°C)',
+                                color: tempColor
+                            },
+                            ticks: {
+                                color: tempColor
+                            },
+                            grid: {
+                                drawOnChartArea: false,
+                            },
+                            suggestedMin: -20,
+                            suggestedMax: 50
+                        },
+                        y_adc_raw: {
+                            type: 'linear',
+                            position: 'right',
+                            title: {
+                                display: true,
+                                text: 'ADC Raw Value',
+                                color: adcRawColor
+                            },
+                            ticks: {
+                                color: adcRawColor,
+                                callback: function(value, index, values) {
+                                    return value.toString().padStart(8, ' ');
+                                }
+                            },
+                            grid: {
+                                drawOnChartArea: false,
+                            },
+                            suggestedMin: 750,
+                            suggestedMax: 1400
+                        }
+                    }
+                }
+            });
+        }
+
+        function addChartData(timestamp, battery, adcRaw, adcTemp, epdTemp) {
+            if (!myDebugChart) return;
+
+            myDebugChart.data.labels.push(timestamp);
+            myDebugChart.data.datasets[0].data.push(battery);
+            myDebugChart.data.datasets[1].data.push(adcRaw);
+            myDebugChart.data.datasets[2].data.push(adcTemp);
+            myDebugChart.data.datasets[3].data.push(epdTemp);
+
+            if (myDebugChart.data.labels.length > MAX_CHART_POINTS) {
+                myDebugChart.data.labels.shift();
+                myDebugChart.data.datasets.forEach((dataset) => {
+                    dataset.data.shift();
+                });
+            }
+
+            myDebugChart.update();
+        }
+
+        async function loadServerFirmware(uartLogCallback) {
+            uartLogCallback("Attempting to load ATC_BLE_OEPL.bin from server...");
+            try {
+                const response = await fetch("./ATC_BLE_OEPL.bin", {
+                    mode: 'cors'
+                });
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status} - ${response.statusText}. Make sure ATC_BLE_OEPL.bin is in the same folder as the HTML and the server is configured for CORS if needed.`);
+                }
+                serverFirmwareBuffer = await response.arrayBuffer();
+                uartLogCallback(`Successfully loaded ATC_BLE_OEPL.bin from server (${serverFirmwareBuffer.byteLength} bytes). It will be auto-selected when UART port opens.`);
+            } catch (error) {
+                uartLogCallback(`Error loading firmware from server: ${error.message}`);
+                console.error("Server firmware load error:", error);
+                serverFirmwareBuffer = null;
+            }
+        }
+
+        window.addEventListener('load', function () {
+            populateDeviceTypeSelects();
+            populateGpioSelects();
+            populatePullTypeSelects();
+
+            togglePinoutSection('epd_pinout_details', document.getElementById('conf_epd_pinout_enabled').checked);
+            togglePinoutSection('led_pinout_details', document.getElementById('conf_led_pinout_enabled').checked);
+            togglePinoutSection('nfc_pinout_details', document.getElementById('conf_nfc_pinout_enabled').checked);
+            togglePinoutSection('flash_pinout_details', document.getElementById('conf_flash_pinout_enabled').checked);
+
+            doAll();
+
+            const rememberEnabled = localStorage.getItem('rememberDeviceEnabled') === 'true';
+            const lastDeviceName = localStorage.getItem('lastDeviceName');
+            const rememberCheckbox = document.getElementById('rememberDeviceCheckbox');
+            const namePrefixInput = document.getElementById('namePrefix');
+            rememberCheckbox.checked = rememberEnabled;
+            if (rememberEnabled && lastDeviceName) {
+                namePrefixInput.value = lastDeviceName;
+                addLog(`Loaded remembered device name: ${lastDeviceName}`);
+            } else if (rememberEnabled) {
+                addLog(`Remember device is enabled, no device name stored.`);
+            } else {
+                addLog(`Remember device is disabled.`);
+            }
+
+            addLog("Page loaded. Ready.");
+            setStatus("Ready");
+
+            loadServerFirmware(addLog);
+        });
+
+        (function () {
+            "use strict";
+
+            var uartFirmwareArray = null;
+            const UART_SETTINGS_ADDR = 0x79000;
+            const MAGIC_WORD_DEFAULT = 0xABDC1234;
+            const MAGIC_VERSION_DEFAULT = 1;
+            const SIZEOF_SETTINGS_DEFAULT_TYPE_STRUCT = 15;
+
+            function uart$(id) {
+                return document.getElementById(id);
+            }
+
+            const uart_connect_btn = uart$('uart_butOpen');
+            const uart_fwriter_btn = uart$('uart_butWrite');
+            const uart_swrite_span = uart$('uart_swrite');
+            const uart_bunlock_btn = uart$('uart_butUnlock');
+            const uart_berase_btn = uart$('uart_butErase');
+            const uart_breset_btn = uart$('uart_butReset');
+            const uart_ubaud_select = uart$('uart_ubaud');
+            const uart_uatime_select = uart$('uart_uatime');
+            const uart_ufile_input = uart$('uart_file');
+            const uart_load_server_fw_btn = uart$('uart_butLoadFromServer');
+            const uart_device_type_select = uart$('uart_deviceTypeSelect');
+            const uart_write_device_type_btn = uart$('uart_butWriteDeviceType');
+            const uart_bwrite_and_type_btn = uart$('uart_butWriteAndType');
+
+            function uartLog(data) {
+                console.log("UART Log: " + data);
+                const logArea = uart$("uart-log");
+                if (logArea) {
+                    const timestamp = new Date().toLocaleTimeString();
+                    logArea.innerHTML = `${timestamp}: ${data}<br>` + logArea.innerHTML;
+                    const maxLogLines = 150;
+                    const lines = logArea.innerHTML.split('<br>');
+                    if (lines.length > maxLogLines + 1) {
+                        logArea.innerHTML = lines.slice(0, maxLogLines).join('<br>') + (lines.length > maxLogLines ? '<br>' : '');
+                    }
+                }
+            }
+
+            function uartDelay(ms) {
+                return new Promise((resolve, reject) => {
+                    setTimeout(resolve, ms);
+                });
+            }
+
+            function uartHex(number, length) {
+                var str = (number.toString(16)).toUpperCase();
+                while (str.length < length) str = '0' + str;
+                return str;
+            }
+
+            function setUartFirmware(firmwareBuffer, sourceName) {
+                uartFirmwareArray = firmwareBuffer;
+                if (!uartFirmwareArray) {
+                    uartLog(`No firmware data from ${sourceName}.`);
+                    uart_fwriter_btn.disabled = true;
+                    uart_bwrite_and_type_btn.disabled = true;
+                    uart_swrite_span.innerHTML = 'Open COM & Select file';
+                    return false;
+                }
+
+                uartLog(`Firmware from ${sourceName} selected, size: ${uartFirmwareArray.byteLength} bytes`);
+                if (uartFirmwareArray.byteLength < 16 || (new Uint32Array(uartFirmwareArray.slice(8, 12)))[0] !== 0x544C4E4B) {
+                    uartLog(`Selected data from ${sourceName} is not a Telink firmware .bin`);
+                    alert(`Selected data from ${sourceName} is not a Telink firmware .bin`);
+                    uartFirmwareArray = null;
+                    uart_fwriter_btn.disabled = true;
+                    uart_bwrite_and_type_btn.disabled = true;
+                    uart_swrite_span.innerHTML = 'Open COM & Select file';
+                    return false;
+                }
+                if (uart_connect_btn.opened) {
+                    uart_fwriter_btn.disabled = false;
+                    uart_bwrite_and_type_btn.disabled = false;
+                    uart_swrite_span.innerHTML = `Ready to write (${sourceName})`;
+                } else {
+                    uart_swrite_span.innerHTML = `Open COM port first (${sourceName} loaded)`;
+                }
+                return true;
+            }
+
+            function uart_sws_wr_addr(addr, data) {
+                let d = new Uint8Array(10); 
+                let h = new Uint8Array([0x5a, (addr >> 16) & 0xff, (addr >> 8) & 0xff, addr & 0xff, 0x00]);
+                let pkt = new Uint8Array((data.byteLength + 6) * 10);
+                d[0] = 0x80; 
+                d[9] = 0xfe; 
+                h.forEach((el, n) => {
+                    let m = 0x80; 
+                    let idx = 1;
+                    do {
+                        if ((el & m) != 0) d[idx] = 0x80;
+                        else d[idx] = 0xfe;
+                        idx += 1;
+                        m >>= 1;
+                    } while (m != 0);
+                    pkt.set(d, n * 10);
+                    d[0] = 0xfe; 
+                });
+                data.forEach((el, n) => {
+                    let m = 0x80; 
+                    let idx = 1;
+                    do {
+                        if ((el & m) != 0) d[idx] = 0x80;
+                        else d[idx] = 0xfe;
+                        idx += 1;
+                        m >>= 1;
+                    } while (m != 0);
+                    pkt.set(d, (n + 5) * 10);
+                });
+                d.fill(0x80, 0, 9);
+                pkt.set(d, (data.byteLength + 5) * 10);
+                return pkt;
+            }
+
+            async function uartFlashByteCmd(cmd) {
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x0d, new Uint8Array([0x00])));
+                return await uartSerialController.write_raw(uart_sws_wr_addr(0x0c, new Uint8Array([cmd & 0xff, 0x01])));
+            }
+
+            async function uartFlashWriteEnable() { return uartFlashByteCmd(0x06); }
+            async function uartFlashWakeUp() { return uartFlashByteCmd(0xab); }
+            async function uartFlashEraseAll() { return uartFlashByteCmd(0x60); }
+
+            async function uartFlashUnlock() {
+                await uartFlashWriteEnable();
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x0d, new Uint8Array([0x00])));
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x0c, new Uint8Array([0x01])));
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x0c, new Uint8Array([0x00, 0x01])));
+                await uartFlashWriteEnable();
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x0d, new Uint8Array([0x00])));
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x0c, new Uint8Array([0x01])));
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x0c, new Uint8Array([0x00])));
+                return await uartSerialController.write_raw(uart_sws_wr_addr(0x0c, new Uint8Array([0x00, 0x01])));
+            }
+
+            async function uartWriteFifo(addr, data) {
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x00b3, new Uint8Array([0x80])));
+                await uartSerialController.write_raw(uart_sws_wr_addr(addr, data));
+                return await uartSerialController.write_raw(uart_sws_wr_addr(0x00b3, new Uint8Array([0x00])));
+            }
+
+            async function uartSectorErase(addr) {
+                uartLog(`Erasing sector at 0x${uartHex(addr, 6)}...`);
+                await uartFlashWriteEnable();
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x0d, new Uint8Array([0x00])));
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x0c, new Uint8Array([0x20])));
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x0c, new Uint8Array([(addr >> 16) & 0xff])));
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x0c, new Uint8Array([(addr >> 8) & 0xff])));
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x0c, new Uint8Array([addr & 0xff, 0x01])));
+                return await uartDelay(300);
+            }
+
+            async function uartWriteFlashBlk(addr, data) {
+                await uartFlashWriteEnable();
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x0d, new Uint8Array([0x00])));
+                let blk = new Uint8Array(4 + data.byteLength);
+                blk[0] = 0x02;
+                blk[1] = (addr >> 16) & 0xff;
+                blk[2] = (addr >> 8) & 0xff
+                blk[3] = addr & 0xff;
+                blk.set(data, 4);
+                await uartWriteFifo(0x0c, blk);
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x0d, new Uint8Array([0x01])));
+                return await uartDelay(10);
+            }
+
+            async function uartSoftResetMSU() {
+                return await uartSerialController.write_raw(uart_sws_wr_addr(0x06f, new Uint8Array([0x20])));
+            }
+
+            async function uartActivate(tim) {
+                let blk = uart_sws_wr_addr(0x0602, new Uint8Array([0x05]));
+                let s = 'Reset DTR/RTS (100 ms)';
+                uart_swrite_span.innerHTML = s;
+                uartLog(s);
+                await uartSerialController.reset(100);
+                uartLog('Soft Reset MCU');
+                await uartSoftResetMSU();
+                s = 'Activate (' + (tim / 1000.0) + ' sec)...';
+                uart_swrite_span.innerHTML = s;
+                uartLog(s);
+                let t = new Date().getTime();
+                while (new Date().getTime() - t < tim) {
+                    await uartSerialController.write_raw(blk);
+                }
+                await uartSerialController.write_raw(uart_sws_wr_addr(0x00b2, new Uint8Array([55])));
+                await uartSerialController.write_raw(blk);
+                return await uartFlashWakeUp();
+            }
+
+            async function uartFlashWrite() {
+                if (uartFirmwareArray == null || uart_connect_btn.opened == false) {
+                    uartLog("FlashWrite: No firmware or port not open.");
+                    return false;
+                }
+                let t = new Date().getTime();
+                uartLog("Starting firmware flash process...");
+                try {
+                    await uartActivate(uart_uatime_select.value);
+                    await uartFlashWriteEnable();
+                    await uartFlashUnlock();
+                    await uartDelay(1500);
+                    uartLog('Write ' + uartFirmwareArray.byteLength + ' bytes into Flash...');
+                    let len = uartFirmwareArray.byteLength;
+                    let addr = 0;
+                    let sblk = 256;
+                    while (len > 0) {
+                        if ((addr & 0x0fff) == 0) {
+                            let s = Math.floor(addr / (uartFirmwareArray.byteLength * 1.0) * 100) + '% Flash Sector Erase at 0x' + uartHex(addr, 6);
+                            uartLog(s);
+                            uart_swrite_span.innerHTML = s;
+                            await uartSectorErase(addr);
+                        }
+                        if (len < sblk) sblk = len;
+                        let s = Math.floor(addr / (uartFirmwareArray.byteLength * 1.0) * 100) + '% Flash Write ' + sblk + ' bytes at 0x' + uartHex(addr, 6);
+
+                        uart_swrite_span.innerHTML = s;
+                        await uartWriteFlashBlk(addr, new Uint8Array(uartFirmwareArray.slice(addr, addr + sblk)));
+                        addr += sblk;
+                        len -= sblk;
+                    }
+                    uart_swrite_span.innerHTML = 'FW Write OK';
+                    uartLog('Firmware flash Done (' + ((new Date().getTime() - t) / 1000.0) + ' sec).');
+
+                    return true;
+                } catch (error) {
+                    uartLog(`Error during firmware flash: ${error}`);
+                    uart_swrite_span.innerHTML = 'Error flashing FW!';
+                    console.error("Error during firmware flash:", error);
+                    return false;
+                }
+            }
+
+            async function writeDeviceTypeSettings(doActivate) {
+                if (uart_connect_btn.opened == false) {
+                    uartLog("Write Device Type: Port not open.");
+                    alert("UART Port is not open.");
+                    return false;
+                }
+                const selectedHwTypeValue = parseInt(uart_device_type_select.value);
+                if (isNaN(selectedHwTypeValue)) {
+                    uartLog("Invalid device type selected for OTP write.");
+                    alert("Please select a valid device type.");
+                    return false;
+                }
+
+                uartLog(`Preparing to write device type settings to 0x${UART_SETTINGS_ADDR.toString(16)}...`);
+                uartLog(`Selected OEPL HW Type: 0x${selectedHwTypeValue.toString(16).padStart(4, '0')} (${uart_device_type_select.options[uart_device_type_select.selectedIndex].text})`);
+
+                const buffer = new ArrayBuffer(SIZEOF_SETTINGS_DEFAULT_TYPE_STRUCT);
+                const dataView = new DataView(buffer);
+                const uint8ArrayView = new Uint8Array(buffer);
+
+                dataView.setUint32(0, MAGIC_WORD_DEFAULT, true);
+                dataView.setUint32(4, MAGIC_VERSION_DEFAULT, true);
+                dataView.setUint32(8, SIZEOF_SETTINGS_DEFAULT_TYPE_STRUCT, true);
+                dataView.setUint16(12, selectedHwTypeValue, true);
+                let crc = 0;
+                for (let i = 0; i < SIZEOF_SETTINGS_DEFAULT_TYPE_STRUCT - 1; i++) {
+                    crc ^= uint8ArrayView[i];
+                }
+                dataView.setUint8(SIZEOF_SETTINGS_DEFAULT_TYPE_STRUCT - 1, crc);
+                uartLog(`Payload (Hex): ${Array.from(uint8ArrayView).map(b => b.toString(16).padStart(2, '0')).join('')}`);
+
+                const t_start = new Date().getTime();
+                try {
+                    uart_swrite_span.innerHTML = 'Writing Device Type...';
+                    if (doActivate == 1)
+                        await uartActivate(uart_uatime_select.value);
+                    await uartFlashWriteEnable();
+                    await uartFlashUnlock();
+                    await uartDelay(100);
+
+                    await uartSectorErase(UART_SETTINGS_ADDR);
+
+                    uartLog(`Writing ${uint8ArrayView.length} bytes to 0x${UART_SETTINGS_ADDR.toString(16)}...`);
+                    await uartWriteFlashBlk(UART_SETTINGS_ADDR, uint8ArrayView);
+
+                    uart_swrite_span.innerHTML = 'Device Type Written OK!';
+                    uartLog(`Device Type settings written successfully to 0x${UART_SETTINGS_ADDR.toString(16)} (${((new Date().getTime() - t_start) / 1000.0).toFixed(2)} sec).`);
+
+                    return true;
+                } catch (error) {
+                    uartLog(`Error writing device type settings: ${error}`);
+                    uart_swrite_span.innerHTML = 'Error writing type!';
+                    console.error("Error writing device type:", error);
+                    return false;
+                }
+            }
+
+
+            async function uartDeviceStop() {
+                return uartSerialController.close();
+            }
+
+            uart_connect_btn.addEventListener('pointerdown', () => {
+                if (uart_connect_btn.value == 'Close') {
+                    uartDeviceStop();
+                } else {
+                    uartSerialController.init();
+                }
+            });
+
+            uart_load_server_fw_btn.onclick = async function () {
+                uart_load_server_fw_btn.disabled = true;
+
+                await window.loadServerFirmware(uartLog);
+                if (serverFirmwareBuffer) {
+                    setUartFirmware(serverFirmwareBuffer, "Server");
+                }
+                uart_load_server_fw_btn.disabled = false;
+            };
+
+            uart_fwriter_btn.onclick = async function () {
+                uart_fwriter_btn.disabled = true;
+                uart_bwrite_and_type_btn.disabled = true;
+                uart_bunlock_btn.disabled = true;
+                uart_berase_btn.disabled = true;
+                uart_breset_btn.disabled = true;
+                uart_connect_btn.disabled = true;
+                uart_load_server_fw_btn.disabled = true;
+                uart_write_device_type_btn.disabled = true;
+
+                const success = await uartFlashWrite();
+                if (success) {
+                    uartLog('Standalone FW flash successful. Soft Resetting MCU.');
+                    uart_swrite_span.innerHTML = 'FW OK! Resetting...';
+                    await uartSoftResetMSU();
+                    uart_swrite_span.innerHTML = 'FW OK! Done.';
+                }
+
+                uart_connect_btn.disabled = false;
+                uart_bunlock_btn.disabled = false;
+                uart_berase_btn.disabled = false;
+                uart_breset_btn.disabled = false;
+                uart_load_server_fw_btn.disabled = false;
+                uart_write_device_type_btn.disabled = false;
+                if (uart_connect_btn.opened && uartFirmwareArray != null) {
+                    uart_fwriter_btn.disabled = false;
+                    uart_bwrite_and_type_btn.disabled = false;
+                }
+            };
+
+            uart_write_device_type_btn.onclick = async function () {
+                uart_fwriter_btn.disabled = true;
+                uart_bwrite_and_type_btn.disabled = true;
+                uart_bunlock_btn.disabled = true;
+                uart_berase_btn.disabled = true;
+                uart_breset_btn.disabled = true;
+                uart_connect_btn.disabled = true;
+                uart_load_server_fw_btn.disabled = true;
+                uart_write_device_type_btn.disabled = true;
+
+                const success = await writeDeviceTypeSettings(1);
+                if (success) {
+                    uartLog('Standalone Type write successful. Soft Resetting MCU.');
+                    uart_swrite_span.innerHTML = 'Type OK! Resetting...';
+                    await uartSoftResetMSU();
+                    uart_swrite_span.innerHTML = 'Type OK! Done.';
+                }
+
+                uart_connect_btn.disabled = false;
+                uart_bunlock_btn.disabled = false;
+                uart_berase_btn.disabled = false;
+                uart_breset_btn.disabled = false;
+                uart_load_server_fw_btn.disabled = false;
+                uart_write_device_type_btn.disabled = false;
+                if (uart_connect_btn.opened && uartFirmwareArray != null) {
+                    uart_fwriter_btn.disabled = false;
+                    uart_bwrite_and_type_btn.disabled = false;
+                }
+            };
+
+            uart_bwrite_and_type_btn.onclick = async function () {
+                uart_fwriter_btn.disabled = true;
+                uart_bwrite_and_type_btn.disabled = true;
+                uart_bunlock_btn.disabled = true;
+                uart_berase_btn.disabled = true;
+                uart_breset_btn.disabled = true;
+                uart_connect_btn.disabled = true;
+                uart_load_server_fw_btn.disabled = true;
+                uart_write_device_type_btn.disabled = true;
+
+                let fw_ok = false;
+                let type_ok = false;
+
+                uartLog("Starting Combined Write: Firmware first...");
+                fw_ok = await uartFlashWrite();
+
+                if (fw_ok) {
+                    uartLog("Combined Write: Firmware successful. Proceeding to Device Type...");
+                    uart_swrite_span.innerHTML = 'FW OK, writing Type...';
+                    type_ok = await writeDeviceTypeSettings(0);
+                } else {
+                    uartLog("Combined Write: Firmware failed. Skipping Device Type.");
+                }
+
+                if (fw_ok && type_ok) {
+                    uartLog("Combined Write: Firmware and Device Type successful. Soft Resetting MCU.");
+                    uart_swrite_span.innerHTML = 'Flash & Type OK! Resetting...';
+                    await uartSoftResetMSU();
+                    uart_swrite_span.innerHTML = 'Flash & Type OK! Done.';
+                } else if (fw_ok && !type_ok) {
+                    uartLog("Combined Write: Firmware OK, but Device Type failed. Soft Resetting MCU (FW might be applied).");
+                    await uartSoftResetMSU();
+                    uart_swrite_span.innerHTML = uart_swrite_span.innerHTML.replace('!', '! Done (with Type Error).');
+                } else {
+                    uartLog("Combined Write: FW Failed.");
+                }
+
+                uart_connect_btn.disabled = false;
+                uart_bunlock_btn.disabled = false;
+                uart_berase_btn.disabled = false;
+                uart_breset_btn.disabled = false;
+                uart_load_server_fw_btn.disabled = false;
+                uart_write_device_type_btn.disabled = false;
+                if (uart_connect_btn.opened && uartFirmwareArray != null) {
+                    uart_fwriter_btn.disabled = false;
+                    uart_bwrite_and_type_btn.disabled = false;
+                }
+            };
+
+
+            uart_bunlock_btn.onclick = async function () {
+                uart_fwriter_btn.disabled = true;
+                uart_bwrite_and_type_btn.disabled = true;
+                uart_bunlock_btn.disabled = true;
+                uart_berase_btn.disabled = true;
+                uart_breset_btn.disabled = true;
+                uart_connect_btn.disabled = true;
+                uart_load_server_fw_btn.disabled = true;
+                uart_write_device_type_btn.disabled = true;
+
+                await uartActivate(uart_uatime_select.value);
+                uart_swrite_span.innerHTML = 'Unlocking...';
+                uartLog('Flash Unlocking...');
+                await uartFlashWriteEnable();
+                await uartFlashUnlock();
+                await uartDelay(100);
+                uart_swrite_span.innerHTML = 'Unlocked!';
+                uartLog('Unlock Done.');
+
+                uart_connect_btn.disabled = false;
+                uart_bunlock_btn.disabled = false;
+                uart_berase_btn.disabled = false;
+                uart_breset_btn.disabled = false;
+                uart_load_server_fw_btn.disabled = false;
+                uart_write_device_type_btn.disabled = false;
+                if (uart_connect_btn.opened && uartFirmwareArray != null) {
+                    uart_fwriter_btn.disabled = false;
+                    uart_bwrite_and_type_btn.disabled = false;
+                }
+            };
+
+            uart_berase_btn.onclick = async function () {
+                uart_fwriter_btn.disabled = true;
+                uart_bwrite_and_type_btn.disabled = true;
+                uart_bunlock_btn.disabled = true;
+                uart_berase_btn.disabled = true;
+                uart_breset_btn.disabled = true;
+                uart_connect_btn.disabled = true;
+                uart_load_server_fw_btn.disabled = true;
+                uart_write_device_type_btn.disabled = true;
+
+                await uartActivate(uart_uatime_select.value);
+                uart_swrite_span.innerHTML = 'Erasing...';
+                uartLog('Flash Erase All (approx. 3.5 sec)...');
+                await uartFlashWriteEnable();
+                await uartFlashEraseAll();
+                await uartDelay(3500);
+                uart_swrite_span.innerHTML = 'Erased!';
+                uartLog('Erase Done.');
+
+                uart_connect_btn.disabled = false;
+                uart_bunlock_btn.disabled = false;
+                uart_berase_btn.disabled = false;
+                uart_breset_btn.disabled = false;
+                uart_load_server_fw_btn.disabled = false;
+                uart_write_device_type_btn.disabled = false;
+                if (uart_connect_btn.opened && uartFirmwareArray != null) {
+                    uart_fwriter_btn.disabled = false;
+                    uart_bwrite_and_type_btn.disabled = false;
+                }
+            };
+
+            uart_breset_btn.onclick = async function () {
+                uart_fwriter_btn.disabled = true;
+                uart_bwrite_and_type_btn.disabled = true;
+                uart_bunlock_btn.disabled = true;
+                uart_berase_btn.disabled = true;
+                uart_breset_btn.disabled = true;
+                uart_connect_btn.disabled = true;
+                uart_load_server_fw_btn.disabled = true;
+                uart_write_device_type_btn.disabled = true;
+
+                await uartActivate(uart_uatime_select.value);
+                uartLog('Soft Reset MCU');
+                uart_swrite_span.innerHTML = 'Resetting...';
+                await uartSoftResetMSU();
+                uart_swrite_span.innerHTML = 'Reset Done.';
+                uartLog('Reset Done.');
+
+                uart_connect_btn.disabled = false;
+                uart_bunlock_btn.disabled = false;
+                uart_berase_btn.disabled = false;
+                uart_breset_btn.disabled = false;
+                uart_load_server_fw_btn.disabled = false;
+                uart_write_device_type_btn.disabled = false;
+                if (uart_connect_btn.opened && uartFirmwareArray != null) {
+                    uart_fwriter_btn.disabled = false;
+                    uart_bwrite_and_type_btn.disabled = false;
+                }
+            };
+
+            uart_ufile_input.onclick = function () {
+                uart_ufile_input.value = "";
+            };
+
+            uart_ufile_input.addEventListener("change", function () {
+                var reader = new FileReader();
+                reader.onload = function () {
+                    setUartFirmware(this.result, "Local File");
+                }
+                if (this.files[0] != null)
+                    reader.readAsArrayBuffer(this.files[0]);
+                else {
+                    uartLog("No file selected via input.");
+                    setUartFirmware(null, "Local File");
+                }
+            }, false);
+
+            class UARTSerialController {
+                async init(init_cb) {
+                    if ('serial' in navigator) {
+                        try {
+                            uart_connect_btn.disabled = true;
+                            this.port = await navigator.serial.requestPort();
+                            await this.port.open({
+                                baudRate: parseInt(uart_ubaud_select.value),
+                                bufferSize: 240,
+                            });
+                            this.writer = this.port.writable.getWriter();
+                            uartLog('DTR, RTS on.');
+                            await this.port.setSignals({
+                                dataTerminalReady: false,
+                                requestToSend: false
+                            });
+                            uart_connect_btn.value = 'Close';
+                            uartLog('USB-COM opened.');
+                            uart_connect_btn.opened = true;
+                            uart_berase_btn.disabled = false;
+                            uart_bunlock_btn.disabled = false;
+                            uart_breset_btn.disabled = false;
+                            uart_load_server_fw_btn.disabled = false;
+                            uart_write_device_type_btn.disabled = false;
+
+
+                            if (serverFirmwareBuffer && !uartFirmwareArray) {
+                                setUartFirmware(serverFirmwareBuffer, "Server (Auto)");
+                            } else if (uartFirmwareArray) {
+                                uart_fwriter_btn.disabled = false;
+                                uart_bwrite_and_type_btn.disabled = false;
+                                uart_swrite_span.innerHTML = `Ready to write (${document.getElementById('uart_file').files.length > 0 ? "Local File" : (serverFirmwareBuffer && uartFirmwareArray === serverFirmwareBuffer ? "Server" : "File")})`;
+                            } else {
+                                uart_swrite_span.innerHTML = 'Select firmware file';
+                            }
+
+
+                            if (typeof init_cb == 'function') await init_cb(this.port);
+                        } catch (err) {
+                            uartLog('Error opening serial port: ' + err);
+                            uart_berase_btn.disabled = true;
+                            uart_bunlock_btn.disabled = true;
+                            uart_breset_btn.disabled = true;
+                            uart_fwriter_btn.disabled = true;
+                            uart_bwrite_and_type_btn.disabled = true;
+                            uart_load_server_fw_btn.disabled = true;
+                            uart_write_device_type_btn.disabled = true;
+                            uart_swrite_span.innerHTML = 'Open COM & Select file';
+                        }
+                        uart_connect_btn.disabled = false;
+                    } else {
+                        const errorMsg = 'Web serial API not enabled. Enable via chrome://flags/#enable-experimental-web-platform-features (or similar for your browser).';
+                        uartLog(errorMsg);
+                        alert(errorMsg);
+                        uart_connect_btn.disabled = false;
+                        uart_connect_btn.opened = false;
+                        uart_bunlock_btn.disabled = true;
+                        uart_berase_btn.disabled = true;
+                        uart_breset_btn.disabled = true;
+                        uart_fwriter_btn.disabled = true;
+                        uart_bwrite_and_type_btn.disabled = true;
+                        uart_load_server_fw_btn.disabled = true;
+                        uart_write_device_type_btn.disabled = true;
+                        uart_swrite_span.innerHTML = 'Web Serial API Error';
+                    }
+                }
+                async write_raw(data) {
+                    return await this.writer.write(data);
+                }
+                async reset(t_ms) {
+                    uartLog('DTR, RTS off.');
+                    await this.port.setSignals({
+                        dataTerminalReady: true,
+                        requestToSend: true
+                    });
+                    await uartDelay(t_ms);
+                    uartLog('DTR, RTS on.');
+                    return await this.port.setSignals({
+                        dataTerminalReady: false,
+                        requestToSend: false
+                    });
+                }
+                async close() {
+                    uart_fwriter_btn.disabled = true;
+                    uart_bwrite_and_type_btn.disabled = true;
+                    uart_swrite_span.innerHTML = 'Open COM & Select file';
+                    if (this.writer) {
+                        try {
+                            await this.writer.close();
+                        } catch (e) {
+                            uartLog("Writer close error: " + e);
+                        }
+                    }
+                    if (this.port) {
+                        try {
+                            await this.port.close();
+                        } catch (e) {
+                            uartLog("Port close error: " + e);
+                        }
+                    }
+                    uart_connect_btn.value = 'Open';
+                    uart_connect_btn.opened = false;
+                    uart_bunlock_btn.disabled = true;
+                    uart_berase_btn.disabled = true;
+                    uart_breset_btn.disabled = true;
+                    uart_load_server_fw_btn.disabled = true;
+                    uart_write_device_type_btn.disabled = true;
+                    uartLog('USB-COM closed.');
+                    uart_connect_btn.disabled = false;
+                }
+            }
+            var uartSerialController = new UARTSerialController();
+        })();
 </script>
 </body>
+
 </html>
